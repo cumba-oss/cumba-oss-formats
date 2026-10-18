@@ -195,7 +195,7 @@ public class DataTypeMapperFactory
      * A default implementation that does not perform any mapping and simply returns the given
      * value.
      */
-    private static class NoMapper implements IDataTypeMapper
+    private static final class NoMapper implements IDataTypeMapper
     {
 
         @Override
@@ -210,7 +210,7 @@ public class DataTypeMapperFactory
      * Expect a ISO 8601 formatted datetime like <b><code>yyyy-MM-dd'T'HH:mm:ss</code></b> and maps
      * to a SAS datetime value.
      */
-    private static class DateTimeMapper implements IDataTypeMapper
+    private static final class DateTimeMapper implements IDataTypeMapper
     {
 
         private static final long SAS_EPOCH_SECONDS = LocalDateTime.of(1960, 1, 1, 0, 0, 0)
@@ -285,7 +285,7 @@ public class DataTypeMapperFactory
      * Expect a ISO 8601 formatted datetime like <b><code>yyyy-MM-dd'T'HH:mm:ss</code></b> and maps
      * to a SAS datetime value.
      */
-    private static class DateMapper implements IDataTypeMapper
+    private static final class DateMapper implements IDataTypeMapper
     {
 
         private static final LocalDate SAS_EPOCH = LocalDate.of(1960, 1, 1);
@@ -352,7 +352,7 @@ public class DataTypeMapperFactory
      * Expect a ISO 8601 formatted time like <b><code>HH:mm:ss</code></b> and maps to a SAS time
      * value.
      */
-    private static class TimeMapper implements IDataTypeMapper
+    private static final class TimeMapper implements IDataTypeMapper
     {
 
         private static final long SECONDS_PER_DAY = 24L * 60L * 60L;
@@ -433,7 +433,7 @@ public class DataTypeMapperFactory
      * (1970-01-01). The forward direction is intentionally not implemented; this mapper is only
      * used on export.
      */
-    private static class UnixDateMapper implements IDataTypeMapper
+    private static final class UnixDateMapper implements IDataTypeMapper
     {
 
         @Override
@@ -475,7 +475,7 @@ public class DataTypeMapperFactory
      * source column is intentionally dropped because the DSJ integer-target representation does not
      * preserve a timezone.
      */
-    private static class UnixDateTimeMapper implements IDataTypeMapper
+    private static final class UnixDateTimeMapper implements IDataTypeMapper
     {
 
         @Override
@@ -515,7 +515,7 @@ public class DataTypeMapperFactory
      * Try to map from a String to a Double value. This mapper supports {@link String}s and
      * {@link Number}s.
      */
-    private static class DecimalMapper implements IDataTypeMapper
+    private static final class DecimalMapper implements IDataTypeMapper
     {
 
         @Override

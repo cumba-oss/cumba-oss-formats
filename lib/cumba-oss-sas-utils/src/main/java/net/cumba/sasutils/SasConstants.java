@@ -19,7 +19,7 @@ import org.apache.commons.io.IOUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class SasConstants
+public final class SasConstants
 {
 
     private SasConstants()

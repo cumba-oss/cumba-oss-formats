@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * A map between the java {@link Charset} and the SAS encoding byte.
  */
-public class EncodingTableMap
+public final class EncodingTableMap
 {
 
     private EncodingTableMap()

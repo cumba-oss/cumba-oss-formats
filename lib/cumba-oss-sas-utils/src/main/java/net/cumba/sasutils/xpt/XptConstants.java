@@ -9,7 +9,7 @@
  */
 package net.cumba.sasutils.xpt;
 
-public class XptConstants
+public final class XptConstants
 {
 
     private XptConstants()
