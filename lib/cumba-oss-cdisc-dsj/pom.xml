@@ -56,7 +56,7 @@
             Never pass these on the command line. A CLI -D clobbers every module's override
             at once.
         -->
-        <jacoco.line.coverage>0.94</jacoco.line.coverage>
+        <jacoco.line.coverage>0.95</jacoco.line.coverage>
         <pitest.mutation.target>95</pitest.mutation.target>
         <pitest.coverage.target>94</pitest.coverage.target>
         <pitest.test.strength.target>95</pitest.test.strength.target>
