@@ -557,8 +557,19 @@ public class ParserBdat implements Parser
         Struct<ColumnName> columnNameStruct = dataset.getStruct(ColumnName.class);
 
         ColumnNamesSubHeader subHeader = struct.unpackEntity(stream);
-        dataset.setColumnNamesSubHeader(subHeader);
         subHeader.setPointer(pointer);
+        subHeader.setDataset(dataset);
+        // A dataset whose names do not fit one subheader stores them in several, each counting its
+        // own entries; their entries, in file order, are the columns. The first one is kept on
+        // the dataset and later ones append to it (ReadStat and parso read them the same way);
+        // replacing it used to drop every name but the last subheader's, and getVariables() then
+        // failed with NoSuchElementException.
+        ColumnNamesSubHeader target = dataset.columnNamesSubHeader;
+        if (target == null)
+        {
+            dataset.setColumnNamesSubHeader(subHeader);
+            target = subHeader;
+        }
 
         LOGGER.debug("ColumnNamesSubHeader: {}", subHeader);
         LOGGER.debug("header length: {}", pointer.getLength());
@@ -576,7 +587,7 @@ public class ParserBdat implements Parser
             ColumnName cns = columnNameStruct.unpackEntity(stream);
             cns.dataset = dataset;
             LOGGER.debug("ColumnName: {}", cns);
-            subHeader.getColumnNames().add(cns);
+            target.getColumnNames().add(cns);
 
         }
 
@@ -594,8 +605,15 @@ public class ParserBdat implements Parser
                 .getStruct(ColumnAttributes32.class, ColumnAttributes64.class);
         ColumnAttributesSubHeader subHeader = dataset.getStruct(ColumnAttributesSubHeader.class)
                 .unpackEntity(stream);
-        dataset.setColumnAttributesSubHeader(subHeader);
         subHeader.setPointer(pointer);
+        subHeader.setDataset(dataset);
+        // Several attributes subheaders append to the first, as the names do above.
+        ColumnAttributesSubHeader target = dataset.columnAttributesSubHeader;
+        if (target == null)
+        {
+            dataset.setColumnAttributesSubHeader(subHeader);
+            target = subHeader;
+        }
 
         LOGGER.debug("ColumnAttributesSubHeader {}", subHeader);
 
@@ -612,7 +630,7 @@ public class ParserBdat implements Parser
         {
             ColumnAttributes ca = columnAttributesStruct.unpackEntity(stream);
             LOGGER.debug("ColumnAttributes: {}", ca);
-            subHeader.getColumnAttributes().add(ca);
+            target.getColumnAttributes().add(ca);
         }
     }
 
