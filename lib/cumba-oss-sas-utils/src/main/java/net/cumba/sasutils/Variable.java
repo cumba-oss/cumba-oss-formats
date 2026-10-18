@@ -20,6 +20,7 @@ public abstract class Variable
 
     protected Variable()
     {
+        // protected: only the format-specific subclasses create variables and fill the fields
     }
 
 

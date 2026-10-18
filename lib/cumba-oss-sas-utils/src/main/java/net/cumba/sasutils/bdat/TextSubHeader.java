@@ -56,6 +56,7 @@ public class TextSubHeader extends SubHeader
 
     public TextSubHeader()
     {
+        // for the struct unpacker (STRUCT): it fills the fields from the stream
     }
 
 

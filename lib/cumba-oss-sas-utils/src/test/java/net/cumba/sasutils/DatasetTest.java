@@ -90,6 +90,7 @@ class DatasetTest
         @Override
         public void setVariables(List<? extends Variable> variables)
         {
+            // the fixture's variable list is fixed; the test never sets it
         }
 
 

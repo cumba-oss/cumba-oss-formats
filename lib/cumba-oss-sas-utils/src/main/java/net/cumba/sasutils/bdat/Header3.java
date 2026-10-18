@@ -40,6 +40,7 @@ public abstract class Header3
 
     protected Header3()
     {
+        // the @StructToken fields are filled by the struct unpacker
     }
 
 
