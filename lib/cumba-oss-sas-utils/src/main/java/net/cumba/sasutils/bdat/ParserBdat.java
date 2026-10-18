@@ -537,8 +537,12 @@ public class ParserBdat implements Parser
         int sigSize = dataset.header1.getIntegerLength();
         int fullRemaining = Math.toIntExact(pointer.getLength()) - sigSize - 2;
         int stringLen = Math.max(Math.toIntExact(subHeader.getLength()), fullRemaining);
+        // ISO-8859-1 maps every byte to the char of the same value, so the text keeps the file's
+        // bytes and the byte offsets the name, label and format references carry stay char
+        // offsets. DatasetBdat.getSubHeaderString decodes each slice with the file's charset.
+        // US-ASCII used to be used here, which turned every non-ASCII byte into U+FFFD.
         subHeader.string = (String) Struct.unpack(TokenType.String, stringLen,
-                StandardCharsets.US_ASCII, stream);
+                StandardCharsets.ISO_8859_1, stream);
         LOGGER.debug("string: {}", subHeader.string);
 
     }

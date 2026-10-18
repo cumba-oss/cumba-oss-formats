@@ -22,6 +22,7 @@ import java.util.Spliterators;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import net.cumba.sasutils.Dataset;
+import net.cumba.sasutils.EncodingTableMap;
 import net.cumba.sasutils.Observation;
 import net.cumba.sasutils.Variable;
 import net.cumba.sasutils.bdat.x32.PageHeader32;
@@ -56,8 +57,6 @@ public class DatasetBdat extends Dataset
 {
 
     protected static final Logger LOGGER = LoggerFactory.getLogger(DatasetBdat.class);
-
-    public static final Charset METADATA_CHARSET = StandardCharsets.UTF_8;
 
     static final int COMPRESSION_TRUNCATED = 1;
 
@@ -427,7 +426,11 @@ public class DatasetBdat extends Dataset
         return getStringSubHeaders().skip(index).map(h ->
         {
             LOGGER.trace("string: {}", h.string);
-            String s = h.getSubString(start, length);
+            // The text subheader holds the file's bytes one per char (ISO-8859-1, see
+            // ParserBdat.processTextSubHeader); a slice is decoded with the file's charset.
+            String s = new String(
+                    h.getSubString(start, length).getBytes(StandardCharsets.ISO_8859_1),
+                    getMetadataCharset());
             // NUL is padding, not text. Three of the bundled fixtures store the dataset label as
             // "Written by SAS\0\0" and one stores the creator process as "ids\0": those writers
             // pad the text slice with U+0000 instead of spaces. stripTrailing() strips
@@ -447,6 +450,32 @@ public class DatasetBdat extends Dataset
             // preserved (mirrors the record-value fix in ObservationIteratorBdat).
             return trim ? padded.stripTrailing() : padded;
         }).findFirst();
+    }
+
+
+    /**
+     * The charset the metadata strings of this file (column names, labels and formats, the dataset
+     * label) are decoded with: the one the encoding byte of the second header block names in
+     * {@link EncodingTableMap#SAS_CHARACTER_ENCODINGS}, the encoding SAS writes them in. When the
+     * byte is not in that table, or the JVM does not support the charset it names, ISO-8859-1 - the
+     * fallback the SAS7BDAT provider uses for the file's character values, so a column's name and
+     * its values decode alike.
+     *
+     * @return the charset, never {@code null}
+     */
+    public Charset getMetadataCharset()
+    {
+        if (header2 == null || header2.encoding == null)
+        {
+            return StandardCharsets.ISO_8859_1;
+        }
+        String name = EncodingTableMap.SAS_CHARACTER_ENCODINGS
+                .get((byte) (header2.encoding & 0xFF));
+        if (name == null || !Charset.isSupported(name))
+        {
+            return StandardCharsets.ISO_8859_1;
+        }
+        return Charset.forName(name);
     }
 
 

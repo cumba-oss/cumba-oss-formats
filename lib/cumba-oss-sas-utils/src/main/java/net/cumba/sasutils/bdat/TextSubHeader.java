@@ -21,8 +21,9 @@ import org.thshsh.struct.StructToken;
  * A SAS7BDAT column text subheader (signature {@link SubHeaderSignature#STRING}): a block of text
  * that column names, labels and formats and the dataset-level strings (label, creator, compression
  * method) refer to by text subheader index, offset and length. The parser reads the length field
- * through {@link #STRUCT} and stores the text that follows it, decoded as US-ASCII, in
- * {@link #string}.
+ * through {@link #STRUCT} and stores the text that follows it in {@link #string} as ISO-8859-1, one
+ * char per file byte, so offsets stay byte offsets; {@link DatasetBdat#getSubHeaderString} decodes
+ * each slice with the file's charset.
  */
 @SuppressWarnings("NullAway.Init")
 public class TextSubHeader extends SubHeader
