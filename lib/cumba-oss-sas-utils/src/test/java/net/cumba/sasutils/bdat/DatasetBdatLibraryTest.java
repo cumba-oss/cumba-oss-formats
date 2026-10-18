@@ -1,9 +1,11 @@
 package net.cumba.sasutils.bdat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -42,6 +44,18 @@ class DatasetBdatLibraryTest
         assertEquals(
                 Map.of("MIXED_DATA_ONE", 24L, "CPS", 4733L, "MIXED_DATA_TWO", 50L, "CRIME", 630L),
                 uppercaseKeys(rows));
+    }
+
+
+    @Test
+    void parsingOneFileGivesALibraryHoldingThatDataset() throws IOException
+    {
+        DatasetBdat ds = new ParserBdat().parseDataset(resources("bdatlib/lib1_15x24.sas7bdat"));
+        LibraryBdat lib = ds.getLibrary();
+        assertNotNull(lib);
+        assertEquals(List.of(ds), lib.getDatasets());
+        // The library's timestamps are its datasets'; with no dataset they were absent.
+        assertEquals(ds.getCreated(), lib.getCreated());
     }
 
 

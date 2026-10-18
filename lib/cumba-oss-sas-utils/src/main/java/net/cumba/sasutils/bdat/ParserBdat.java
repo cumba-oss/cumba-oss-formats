@@ -86,8 +86,8 @@ public class ParserBdat implements Parser
 
 
     /**
-     * Parses one SAS7BDAT file into a dataset with a new library rooted at the file. The dataset is
-     * not added to that library's dataset list. The file is opened and closed by this call.
+     * Parses one SAS7BDAT file into a dataset with a new library rooted at the file, which holds
+     * this dataset as its only one. The file is opened and closed by this call.
      *
      * @param file
      *            the SAS7BDAT file
@@ -102,7 +102,11 @@ public class ParserBdat implements Parser
         LibraryBdat lib = new LibraryBdat(file);
         try (InputStream in = new FileInputStream(file))
         {
-            return parseDataset(lib, file, in);
+            // The library is this file's own, so it holds this dataset (as parseLibrary(file)
+            // does); it used to stay empty, and its timestamps with it.
+            DatasetBdat dataset = parseDataset(lib, file, in);
+            lib.datasets.add(dataset);
+            return dataset;
         }
     }
 
