@@ -219,7 +219,6 @@ public class ObservationIteratorBdat implements Iterator<Observation>
                 {
                 case SASYZCR2 -> new RdcCompressor();
                 case SASYZCRL -> new RleCompressor();
-                default -> throw new IllegalArgumentException("Compression unknown");
                 };
 
                 LOGGER.debug("decompressing data using: {}", compressor);
@@ -296,7 +295,6 @@ public class ObservationIteratorBdat implements Iterator<Observation>
                     throw new IllegalArgumentException("Numeric length is > 8");
                 }
             }
-            default -> throw new IllegalStateException();
             };
 
             LOGGER.debug("Value: {} for Variable: {}", value, variable);

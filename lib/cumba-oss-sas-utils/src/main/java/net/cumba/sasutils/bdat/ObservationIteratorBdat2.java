@@ -174,7 +174,6 @@ public class ObservationIteratorBdat2 implements Iterator<byte[]>
                 {
                 case SASYZCR2 -> new RdcCompressor();
                 case SASYZCRL -> new RleCompressor();
-                default -> throw new IllegalArgumentException("Compression unknown");
                 };
 
                 LOGGER.debug("decompressing data using: {}", compressor);
