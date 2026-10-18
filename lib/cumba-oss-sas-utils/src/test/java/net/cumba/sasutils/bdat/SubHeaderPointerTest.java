@@ -15,7 +15,7 @@ class SubHeaderPointerTest
         p.pageOffset = offset;
         p.length = length;
         p.setCompressionTypeId(compId);
-        p.setCompressed(catId); // sets categoryId
+        p.setCategoryId(catId);
         return p;
     }
 

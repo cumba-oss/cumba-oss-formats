@@ -43,19 +43,6 @@ public class TextSubHeader extends SubHeader
     // embedded in the string and must be extracted using indexes carried by
     // the RowSizeSubheader rather than being represented as separate fields.
 
-    /**
-     * The stored length field minus 12, which the code takes to be the subheader's header size. The
-     * parser does not use this value; it sizes the text from the subheader pointer's length.
-     *
-     * @return the length field minus 12
-     */
-    public Integer getStringLength()
-    {
-        // String length is the overall subheader length minus the 12-byte header.
-        return length - 12;
-    }
-
-
     public Short getLength()
     {
         return length;

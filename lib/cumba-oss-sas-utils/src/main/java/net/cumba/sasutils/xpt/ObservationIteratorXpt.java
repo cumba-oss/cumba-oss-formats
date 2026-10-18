@@ -35,8 +35,6 @@ public class ObservationIteratorXpt implements Iterator<Observation>
 
     static final Logger LOGGER = LoggerFactory.getLogger(ObservationIteratorXpt.class);
 
-    public static final String CHARSET = "ISO-8859-1";
-
     public static final byte SENTINEL = ' ';
 
     public static final char NO_VALUE = '.';

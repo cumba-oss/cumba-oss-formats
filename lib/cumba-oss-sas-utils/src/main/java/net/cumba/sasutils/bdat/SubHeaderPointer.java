@@ -118,15 +118,14 @@ public abstract class SubHeaderPointer
 
 
     /**
-     * Sets the category byte. Despite its name, this setter writes {@link #categoryId}, not
-     * {@link #compressionTypeId}.
+     * Sets the category byte, {@link #categoryId}.
      *
-     * @param compressed
+     * @param aCategoryId
      *            the category byte to store
      */
-    public void setCompressed(Byte compressed)
+    public void setCategoryId(Byte aCategoryId)
     {
-        this.categoryId = compressed;
+        this.categoryId = aCategoryId;
     }
 
 

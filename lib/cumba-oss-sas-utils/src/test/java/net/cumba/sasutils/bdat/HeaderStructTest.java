@@ -235,7 +235,7 @@ class HeaderStructTest
         p.pageOffset = 0x100;
         p.length = 256;
         p.setCompressionTypeId((byte) 0);
-        p.setCompressed((byte) 0);
+        p.setCategoryId((byte) 0);
 
         assertEquals(0x100L, p.getPageOffset());
         assertEquals(256L, p.getLength());
@@ -253,7 +253,7 @@ class HeaderStructTest
         p.pageOffset = 0x4000L;
         p.length = 8192L;
         p.setCompressionTypeId((byte) 4);
-        p.setCompressed((byte) 1);
+        p.setCategoryId((byte) 1);
 
         assertEquals(0x4000L, p.getPageOffset());
         assertEquals(8192L, p.getLength());
@@ -269,7 +269,7 @@ class HeaderStructTest
         p.pageOffset = 0;
         p.length = 0;
         p.setCompressionTypeId((byte) 0);
-        p.setCompressed((byte) 0);
+        p.setCategoryId((byte) 0);
 
         assertSame(null, p.getSignature());
         p.setSignature(SubHeaderSignature.ROW_SIZE);
@@ -289,13 +289,13 @@ class HeaderStructTest
         a.pageOffset = 1;
         a.length = 2;
         a.setCompressionTypeId((byte) 0);
-        a.setCompressed((byte) 0);
+        a.setCategoryId((byte) 0);
 
         SubHeaderPointer32 b = new SubHeaderPointer32();
         b.pageOffset = 1;
         b.length = 2;
         b.setCompressionTypeId((byte) 0);
-        b.setCompressed((byte) 0);
+        b.setCategoryId((byte) 0);
 
         assertEquals(a, b);
         assertEquals(a.hashCode(), b.hashCode());
@@ -306,7 +306,7 @@ class HeaderStructTest
         c.pageOffset = 1L;
         c.length = 2L;
         c.setCompressionTypeId((byte) 0);
-        c.setCompressed((byte) 0);
+        c.setCategoryId((byte) 0);
         assertNotEquals(a, c);
     }
 
@@ -620,8 +620,6 @@ class HeaderStructTest
         assertEquals("hello world", t.getString());
         t.setLength((short) 64);
         assertEquals((short) 64, t.getLength());
-        // getStringLength = length - 12 → 52
-        assertEquals(52, t.getStringLength());
         t.setString("xyz");
         assertEquals("xyz", t.getString());
         assertNotNull(t.toString());

@@ -494,7 +494,7 @@ class BdatValueClassAccessorTest
         pointer.pageOffset = 3616;
         pointer.length = 480;
         pointer.setCompressionTypeId((byte) 0);
-        pointer.setCompressed(categoryId);
+        pointer.setCategoryId(categoryId);
         pointer.setSignature(SubHeaderSignature.ROW_SIZE);
         return pointer;
     }

@@ -47,11 +47,8 @@ class XptStructTest
         h.modifiedString = "02JAN21:13:00:00";
 
         assertEquals("9.4", h.getVersion());
-        // toString exercises private fields too.
-        String s = h.toString();
-        assertNotNull(s);
-        assertTrue(s.contains("WIN_PRO"));
-        assertTrue(s.contains("9.4"));
+        assertEquals("LibraryHeaderXpt [version=9.4, os=WIN_PRO, created=01JAN21:12:00:00,"
+                + " modified=02JAN21:13:00:00]", h.toString());
     }
 
 

@@ -75,9 +75,7 @@ public class LibraryHeaderXpt
     public String toString()
     {
         StringBuilder builder = new StringBuilder();
-        builder.append("Header [magic=");
-
-        builder.append(", version=");
+        builder.append("LibraryHeaderXpt [version=");
         builder.append(version);
         builder.append(", os=");
         builder.append(os);
