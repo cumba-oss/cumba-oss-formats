@@ -322,7 +322,7 @@ public class ObservationIteratorBdat implements Iterator<Observation>
 
         protected Long blockCount;
 
-        protected Long blockIndex = 0l;
+        protected Long blockIndex = 0L;
 
         @Nullable
         Observation currentObservation;

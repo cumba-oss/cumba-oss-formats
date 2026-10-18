@@ -233,9 +233,9 @@ public class ObservationIteratorXpt implements Iterator<Observation>
 
         List<Object> tokens = IBM.unpack(padded);
         Long val = ((Number) tokens.get(0)).longValue();
-        long sign = val & 0x8000000000000000l;
-        long exponent = (val & 0x7f00000000000000l) >> 56;
-        long mantissa = val & 0x00ffffffffffffffl;
+        long sign = val & 0x8000000000000000L;
+        long exponent = (val & 0x7f00000000000000L) >> 56;
+        long mantissa = val & 0x00ffffffffffffffL;
 
         if (mantissa == 0)
         {
@@ -267,15 +267,15 @@ public class ObservationIteratorXpt implements Iterator<Observation>
 
         int shift;
 
-        if ((val & 0x0080000000000000l) > 0)
+        if ((val & 0x0080000000000000L) > 0)
         {
             shift = 3;
         }
-        else if ((val & 0x0040000000000000l) > 0)
+        else if ((val & 0x0040000000000000L) > 0)
         {
             shift = 2;
         }
-        else if ((val & 0x0020000000000000l) > 0)
+        else if ((val & 0x0020000000000000L) > 0)
         {
             shift = 1;
         }
@@ -285,7 +285,7 @@ public class ObservationIteratorXpt implements Iterator<Observation>
         }
 
         mantissa = mantissa >> shift;
-        mantissa = mantissa & 0xffefffffffffffffl;
+        mantissa = mantissa & 0xffefffffffffffffL;
         exponent -= 65;
         exponent <<= 2;
         exponent += shift + 1023;

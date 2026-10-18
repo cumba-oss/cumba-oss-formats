@@ -48,10 +48,10 @@ class XptTest extends TestUtils
         Library library = getLibrary(file);
 
         Dataset air = library.getDataset("AIR").get();
-        assertDatasetToCsv(air, file, 144l, 2);
+        assertDatasetToCsv(air, file, 144L, 2);
 
         Dataset class1 = library.getDataset("CLASS1").get();
-        assertDatasetToCsv(class1, file, 19l, 5);
+        assertDatasetToCsv(class1, file, 19L, 5);
 
     }
 
