@@ -220,10 +220,9 @@ public class ObservationIteratorBdat implements Iterator<Observation>
     /**
      * Reads one row from the stream's current position, decompresses it when it is shorter than the
      * dataset's row length, and decodes every variable. Character values become strings with
-     * trailing whitespace removed. Numeric values of 8 bytes, and of 3 to 7 bytes (a truncated
-     * double, zero-extended), become {@link Double}; a 1-byte numeric is decoded as a
-     * {@link Boolean} and a 2-byte numeric as a {@link Short}. Resolves the compression algorithm
-     * from {@code member} on every compressed row.
+     * trailing whitespace removed. Numeric values become {@link Double}: 8 bytes as stored, fewer
+     * as a truncated double (its most significant bytes, zero-extended). Resolves the compression
+     * algorithm from {@code member} on every compressed row.
      *
      * @param member
      *            the dataset the row belongs to
@@ -311,15 +310,9 @@ public class ObservationIteratorBdat implements Iterator<Observation>
             }
             case NUMERIC ->
             {
-                if (length == 1)
-                {
-                    yield Struct.unpack(TokenType.Boolean, member.getByteOrder(), rowStream);
-                }
-                else if (length == 2)
-                {
-                    yield Struct.unpack(TokenType.Short, member.getByteOrder(), rowStream);
-                }
-                else if (length == 8)
+                // Every length below 8 is a truncated double (SAS keeps the most significant
+                // bytes), 1 and 2 included: they used to decode as a Boolean and a Short.
+                if (length == 8)
                 {
                     yield Struct.unpack(TokenType.Double, member.getByteOrder(), rowStream);
                 }
