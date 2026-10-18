@@ -39,7 +39,10 @@ public class ColumnNamesSubHeader extends SubHeader
 
     public List<ColumnName> getColumnNames()
     {
-        if (columnNames == null) columnNames = new ArrayList<>();
+        if (columnNames == null)
+        {
+            columnNames = new ArrayList<>();
+        }
         return columnNames;
     }
 

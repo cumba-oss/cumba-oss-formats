@@ -84,7 +84,10 @@ public class DatasetXpt extends Dataset
     @Override
     public List<VariableXpt> getVariables()
     {
-        if (variables == null) variables = new ArrayList<>();
+        if (variables == null)
+        {
+            variables = new ArrayList<>();
+        }
         return variables;
     }
 

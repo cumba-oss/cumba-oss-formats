@@ -103,7 +103,9 @@ public class XptInputStream extends BufferedInputStream
             return advanced;
         }
         else
+        {
             return false;
+        }
     }
 
 
@@ -111,7 +113,10 @@ public class XptInputStream extends BufferedInputStream
     public synchronized int read() throws IOException
     {
         int b = super.read();
-        if (b >= 0) position += 1;
+        if (b >= 0)
+        {
+            position += 1;
+        }
         return b;
     }
 
@@ -120,7 +125,10 @@ public class XptInputStream extends BufferedInputStream
     public synchronized int read(byte[] b, int off, int len) throws IOException
     {
         int n = super.read(b, off, len);
-        if (n > 0) position += n;
+        if (n > 0)
+        {
+            position += n;
+        }
         return n;
     }
 
@@ -197,7 +205,10 @@ public class XptInputStream extends BufferedInputStream
     @Override
     public synchronized void reset() throws IOException
     {
-        if (!markSupported()) throw new IOException("Mark not supported.");
+        if (!markSupported())
+        {
+            throw new IOException("Mark not supported.");
+        }
         super.reset();
         position = mark;
     }

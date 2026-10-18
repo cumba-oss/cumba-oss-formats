@@ -43,7 +43,10 @@ public enum MissingValue
     {
         for (MissingValue mv : values())
         {
-            if (mv.character == c) return mv;
+            if (mv.character == c)
+            {
+                return mv;
+            }
         }
         return null;
     }

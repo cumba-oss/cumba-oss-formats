@@ -31,7 +31,10 @@ public enum SubHeaderCategory
     {
         for (SubHeaderCategory s : values())
         {
-            if (id.equals(s.id)) return s;
+            if (id.equals(s.id))
+            {
+                return s;
+            }
         }
         return null;
     }

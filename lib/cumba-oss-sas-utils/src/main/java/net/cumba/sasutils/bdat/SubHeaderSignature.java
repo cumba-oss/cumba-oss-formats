@@ -44,7 +44,10 @@ public enum SubHeaderSignature
     {
         for (SubHeaderSignature s : values())
         {
-            if (s.ids.contains(id)) return s;
+            if (s.ids.contains(id))
+            {
+                return s;
+            }
         }
         return null;
     }

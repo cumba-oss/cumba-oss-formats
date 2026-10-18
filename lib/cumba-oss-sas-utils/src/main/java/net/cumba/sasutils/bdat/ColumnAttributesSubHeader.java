@@ -39,7 +39,10 @@ public class ColumnAttributesSubHeader extends SubHeader
 
     public List<ColumnAttributes> getColumnAttributes()
     {
-        if (columnAttributes == null) columnAttributes = new ArrayList<>();
+        if (columnAttributes == null)
+        {
+            columnAttributes = new ArrayList<>();
+        }
         return columnAttributes;
     }
 
