@@ -220,8 +220,8 @@ public class ParserBdat implements Parser
                 dataset.getStruct(Header332.class, Header364.class).unpackEntity(aStream));
         LOGGER.debug("Header3: {}", dataset.header3);
 
-        Header4 h4 = dataset.getStruct(Header4.class).unpackEntity(aStream);
-        LOGGER.debug("Header4: {}", h4);
+        dataset.setHeader4(dataset.getStruct(Header4.class).unpackEntity(aStream));
+        LOGGER.debug("Header4: {}", dataset.header4);
 
         LOGGER.debug("jumping to end of page header: from {} to {}", aStream.getPosition(),
                 dataset.header3.headerSize);

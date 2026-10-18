@@ -576,15 +576,15 @@ public class DatasetBdat extends Dataset
     }
 
 
-    public void setHeader3(Header3 h2)
+    public void setHeader3(Header3 aHeader3)
     {
-        this.header3 = h2;
+        this.header3 = aHeader3;
     }
 
 
-    public void setHeader4(Header4 h3)
+    public void setHeader4(Header4 aHeader4)
     {
-        this.header4 = h3;
+        this.header4 = aHeader4;
     }
 
 
