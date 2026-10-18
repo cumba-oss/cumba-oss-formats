@@ -2,6 +2,7 @@ package net.cumba.sasutils.bdat;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
+import java.io.IOException;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,7 +30,7 @@ class RdcLongPatternOffsetTest
      * command.
      */
     @Test
-    void longPatternUsesTheExtensionByteAsTheHighNibblesOfTheOffset()
+    void longPatternUsesTheExtensionByteAsTheHighNibblesOfTheOffset() throws IOException
     {
         byte[] row = new byte[50];
         // control word 1: sixteen literals

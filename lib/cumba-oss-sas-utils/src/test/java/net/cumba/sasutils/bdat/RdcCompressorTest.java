@@ -3,6 +3,7 @@ package net.cumba.sasutils.bdat;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
@@ -50,7 +51,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_allLiteralBytes()
+    void decompressRow_allLiteralBytes() throws IOException
     {
         // 5 literals — all control flags clear.
         byte[] row = buildRow(new int[]
@@ -66,7 +67,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_shortRle_command0()
+    void decompressRow_shortRle_command0() throws IOException
     {
         // cmd=0 short-rle, cnt nibble=2 → 2+3=5 repeats of the next byte.
         // Control word: bit 0 set (command), rest unused for this segment.
@@ -83,7 +84,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_longRle_command1()
+    void decompressRow_longRle_command1() throws IOException
     {
         // cmd=1 long-rle: cnt += (next<<4); cnt += 19; then repeat following byte.
         // Use cnt-nibble 0, extension 0 → 0 + (0<<4) + 19 = 19 repeats of 0x5A ('Z').
@@ -101,7 +102,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_shortPattern_command3to15()
+    void decompressRow_shortPattern_command3to15() throws IOException
     {
         // For short-pattern (cmd 3..15): cnt nibble = ofs-base; copy cmd bytes from
         // (out-offset - (cnt+3 + (ext<<4))) into the output.
@@ -127,7 +128,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_longPattern_command2()
+    void decompressRow_longPattern_command2() throws IOException
     {
         // cmd=2 long-pattern: ofs = cnt+3 + (next<<4); cnt = (following & 0xFF) + 16.
         // Non-overlapping case (ofs == cnt == 16): the copied region is fully behind the write
@@ -173,7 +174,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_emptyInputProducesZeroLengthRow()
+    void decompressRow_emptyInputProducesZeroLengthRow() throws IOException
     {
         byte[] result = compressor.decompressRow(0, new byte[0]);
         assertEquals(0, result.length);
@@ -181,7 +182,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_singleLiteralAfterControlWord()
+    void decompressRow_singleLiteralAfterControlWord() throws IOException
     {
         // One literal: just one zero control-bit followed by the byte itself.
         byte[] row = buildRow(new int[]
@@ -197,7 +198,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_overlappingShortPattern_replaysPattern()
+    void decompressRow_overlappingShortPattern_replaysPattern() throws IOException
     {
         // Control word 0x1000: bits 1-3 clear = literals 'A','B','C'; bit 4 set = command.
         // Command byte 0xF0: cmd = 15 (short pattern), cnt nibble 0, extension 0x00 -> ofs = 3.
@@ -215,7 +216,7 @@ class RdcCompressorTest
 
 
     @Test
-    void decompressRow_overlappingLongPattern_replaysPattern()
+    void decompressRow_overlappingLongPattern_replaysPattern() throws IOException
     {
         // Same literal seed; command 0x20 0x00 0x00: cmd = 2 (long pattern), ofs = 3, cnt = 16.
         byte[] row =

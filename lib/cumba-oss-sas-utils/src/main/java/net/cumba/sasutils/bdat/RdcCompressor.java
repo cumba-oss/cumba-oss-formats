@@ -9,17 +9,36 @@
  */
 package net.cumba.sasutils.bdat;
 
+import java.io.IOException;
+
 /**
  * Decompresses rows compressed with Ross Data Compression (RDC), the method SAS names {@code
  * SASYZCR2}: an LZ77-style coder driven by 16-bit control words, with short and long byte runs and
- * back-references. Stateless. Malformed input can fail with an unchecked
- * {@link ArrayIndexOutOfBoundsException}.
+ * back-references. Stateless. Malformed input (a truncated control word or operand, a run or
+ * literal past the end of the row, a back-reference before its start) fails with an
+ * {@link IOException}, as {@link RleCompressor} does.
  */
 public class RdcCompressor implements Compressor
 {
 
     @Override
-    public byte[] decompressRow(final int resultLength, final byte[] srcRow)
+    public byte[] decompressRow(final int resultLength, final byte[] srcRow) throws IOException
+    {
+        try
+        {
+            return decode(resultLength, srcRow);
+        }
+        catch (ArrayIndexOutOfBoundsException e)
+        {
+            // Every malformation indexes past one of the two arrays; the readers report an
+            // IOException as an unreadable file, an unchecked exception as a crash.
+            throw new IOException("Malformed RDC-compressed row (" + srcRow.length
+                    + " bytes, expanding to " + resultLength + "): " + e.getMessage(), e);
+        }
+    }
+
+
+    private static byte[] decode(final int resultLength, final byte[] srcRow)
     {
 
         int srcLength = srcRow.length;
