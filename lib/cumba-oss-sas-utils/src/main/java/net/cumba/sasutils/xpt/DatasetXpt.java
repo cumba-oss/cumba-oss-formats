@@ -123,6 +123,7 @@ public class DatasetXpt extends Dataset
     public void setVariables(List<? extends Variable> variables)
     {
         this.variables = (List<VariableXpt>) variables;
+        resetVariableMaps();
     }
 
 

@@ -702,6 +702,7 @@ public class DatasetBdat extends Dataset
     public void setVariables(List<? extends Variable> variables)
     {
         this.variables = (List<VariableBdat>) variables;
+        resetVariableMaps();
     }
 
 

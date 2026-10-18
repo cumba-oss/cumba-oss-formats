@@ -31,9 +31,9 @@ import org.jspecify.annotations.Nullable;
  * and the observation reader.
  * <p>
  * The name-to-variable lookup maps behind {@link #getVariable(String)} and
- * {@link #getVariableIgnoreCase(String)} are built lazily, once, from {@link #getVariables()}; they
- * are not rebuilt by a later {@link #setVariables(List)}. Instances are mutable and not safe for
- * concurrent use.
+ * {@link #getVariableIgnoreCase(String)} are built lazily from {@link #getVariables()} and dropped
+ * by {@link #setVariables(List)}, which makes the next lookup rebuild them. Instances are mutable
+ * and not safe for concurrent use.
  */
 @SuppressWarnings("NullAway.Init")
 public abstract class Dataset
@@ -199,12 +199,29 @@ public abstract class Dataset
     /**
      * Replaces the variable list. The list must contain the implementation's own {@link Variable}
      * subclass: implementations store it with an unchecked cast, so a list of another subclass
-     * fails later with a {@code ClassCastException}. Lookup maps already built are not refreshed.
+     * fails later with a {@code ClassCastException}. Implementations call
+     * {@link #resetVariableMaps()}, so the name lookups follow the new list.
      *
      * @param variables
      *            the new variable list, in observation order
      */
     public abstract void setVariables(List<? extends Variable> variables);
+
+
+    /**
+     * Drops the name lookup maps; the next {@link #getVariable(String)} or
+     * {@link #getVariableIgnoreCase(String)} rebuilds them from {@link #getVariables()}. Called by
+     * {@link #setVariables(List)}: maps built before it would otherwise keep answering for the old
+     * list.
+     */
+    // Back to the never-built state the class-level NullAway.Init suppression already covers for
+    // the constructor: both fields are null-guarded at every read.
+    @SuppressWarnings("NullAway")
+    protected void resetVariableMaps()
+    {
+        variableMap = null;
+        variableMapIgnoreCase = null;
+    }
 
 
     /**
