@@ -146,10 +146,7 @@ class DsjTableTest
     void testColumnsValidationNullColumn()
     {
         assertThrows(IllegalArgumentException.class,
-                () -> baseBuilder().clearColumns().columns(new DsjTableColumn[]
-                {
-                        null
-                }).build());
+                () -> baseBuilder().clearColumns().columns((DsjTableColumn) null).build());
     }
 
 
