@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDateTime;
 import net.cumba.sasutils.VariableType;
-import org.apache.commons.lang3.NotImplementedException;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,14 +34,6 @@ class XptStructTest
         Throwable cause = assertThrows(java.lang.reflect.InvocationTargetException.class,
                 ctor::newInstance).getCause();
         assertInstanceOf(UnsupportedOperationException.class, cause);
-    }
-
-
-    @Test
-    void variableXpt136_constructorThrows()
-    {
-        // The 136-byte variant is unsupported on purpose; constructor throws.
-        assertThrows(NotImplementedException.class, VariableXpt136::new);
     }
 
 

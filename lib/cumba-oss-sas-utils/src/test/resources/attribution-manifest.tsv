@@ -73,7 +73,6 @@ net/cumba/sasutils/xpt/ObservationFrameReaderXpt.java	DERIVED	Derived from thesh
 net/cumba/sasutils/xpt/ObservationIteratorXpt.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/xpt/ParserXpt.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/xpt/VariableXpt.java	DERIVED	Derived from theshoeshiner/sas-utils
-net/cumba/sasutils/xpt/VariableXpt136.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/xpt/VariableXpt140.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/xpt/XptConstants.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/xpt/XptInputStream.java	DERIVED	Derived from theshoeshiner/sas-utils

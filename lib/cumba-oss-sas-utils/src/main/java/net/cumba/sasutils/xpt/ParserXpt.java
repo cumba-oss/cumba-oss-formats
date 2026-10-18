@@ -90,13 +90,15 @@ public class ParserXpt implements Parser
 
                 if (!header.getDescriptor140())
                 {
-                    throw new IllegalStateException("using 136");
+                    // 136 is the VAX/VMS layout; no reader for it exists (the VariableXpt136
+                    // stub only threw), so the member is refused by name.
+                    throw new IllegalStateException("XPT member declares "
+                            + Integer.parseInt(header.getVariableDescriptorSize().trim())
+                            + "-byte NAMESTR records; only the standard 140-byte layout is"
+                            + " supported (136 is the VAX/VMS layout)");
                 }
 
-                Class<? extends VariableXpt> variableClass = header.getDescriptor140()
-                        ? VariableXpt140.class
-                        : VariableXpt136.class;
-                Struct<? extends VariableXpt> variableStruct = Struct.create(variableClass)
+                Struct<VariableXpt140> variableStruct = Struct.create(VariableXpt140.class)
                         .byteOrder(ByteOrder.Big);
 
                 for (int i = 0; i < header.getVariableCount(); i++)
