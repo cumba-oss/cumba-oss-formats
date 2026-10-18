@@ -122,17 +122,19 @@ public abstract class Dataset
     /**
      * Returns the last-modification timestamp recorded in the dataset's header.
      *
-     * @return the modification date-time, without time zone, as SAS wrote it
+     * @return the modification date-time, without time zone, as SAS wrote it, or {@code null} when
+     *         the stored value is no date-time
      */
-    public abstract LocalDateTime getModified();
+    public abstract @Nullable LocalDateTime getModified();
 
 
     /**
      * Returns the creation timestamp recorded in the dataset's header.
      *
-     * @return the creation date-time, without time zone, as SAS wrote it
+     * @return the creation date-time, without time zone, as SAS wrote it, or {@code null} when the
+     *         stored value is no date-time
      */
-    public abstract LocalDateTime getCreated();
+    public abstract @Nullable LocalDateTime getCreated();
 
 
     /**

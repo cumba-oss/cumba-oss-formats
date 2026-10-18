@@ -2,6 +2,7 @@ package net.cumba.sasutils.bdat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.File;
 import java.io.IOException;
@@ -56,6 +57,20 @@ class DatasetBdatLibraryTest
         assertEquals(List.of(ds), lib.getDatasets());
         // The library's timestamps are its datasets'; with no dataset they were absent.
         assertEquals(ds.getCreated(), lib.getCreated());
+    }
+
+
+    @Test
+    void aTimestampThatIsNoDateIsAbsent() throws IOException
+    {
+        DatasetBdat ds = new ParserBdat().parseDataset(resources("bdatlib/lib1_15x24.sas7bdat"));
+        ds.getHeader3().createdTimestamp = Double.NaN;
+        // Absent rather than 1960-01-01T00:00; the library skips it instead of failing.
+        assertNull(ds.getCreated());
+        LibraryBdat lib = ds.getLibrary();
+        assertNotNull(lib);
+        assertNull(lib.getCreated());
+        assertEquals(ds.getModified(), lib.getModified());
     }
 
 

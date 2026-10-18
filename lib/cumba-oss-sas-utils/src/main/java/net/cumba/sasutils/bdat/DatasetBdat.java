@@ -669,14 +669,14 @@ public class DatasetBdat extends Dataset
 
 
     @Override
-    public LocalDateTime getCreated()
+    public @Nullable LocalDateTime getCreated()
     {
         return header3.getCreated();
     }
 
 
     @Override
-    public LocalDateTime getModified()
+    public @Nullable LocalDateTime getModified()
     {
         return header3.getModified();
     }

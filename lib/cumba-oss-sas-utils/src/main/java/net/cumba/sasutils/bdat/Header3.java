@@ -11,6 +11,7 @@ package net.cumba.sasutils.bdat;
 
 import java.time.LocalDateTime;
 import net.cumba.sasutils.SasConstants;
+import org.jspecify.annotations.Nullable;
 import org.thshsh.struct.StructToken;
 import org.thshsh.struct.StructTokenSuffix;
 import org.thshsh.struct.TokenType;
@@ -111,9 +112,10 @@ public abstract class Header3
     /**
      * The creation timestamp as a date-time; fractional seconds are floored.
      *
-     * @return the creation time
+     * @return the creation time, or {@code null} when the stored value is no date-time (see
+     *         {@link SasConstants#toDateTime(Double)})
      */
-    public LocalDateTime getCreated()
+    public @Nullable LocalDateTime getCreated()
     {
         return SasConstants.toDateTime(createdTimestamp);
     }
@@ -122,9 +124,9 @@ public abstract class Header3
     /**
      * The modification timestamp as a date-time; fractional seconds are floored.
      *
-     * @return the modification time
+     * @return the modification time, or {@code null} when the stored value is no date-time
      */
-    public LocalDateTime getModified()
+    public @Nullable LocalDateTime getModified()
     {
         return SasConstants.toDateTime(modifiedTimestamp);
     }

@@ -1,6 +1,7 @@
 package net.cumba.sasutils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
@@ -37,5 +38,18 @@ class SasConstantsTest
     {
         LocalDateTime expected = SasConstants.EPOCH.plusSeconds(-86400);
         assertEquals(expected, SasConstants.toDateTime(-86400.0));
+    }
+
+
+    @Test
+    void toDateTime_notADate_isAbsent()
+    {
+        // A NaN (a missing value) or an infinite / out-of-range number is no date-time; it used to
+        // become the epoch 1960-01-01T00:00 (NaN) or fail with DateTimeException (infinity).
+        assertNull(SasConstants.toDateTime(Double.NaN));
+        assertNull(SasConstants.toDateTime(Double.POSITIVE_INFINITY));
+        assertNull(SasConstants.toDateTime(Double.NEGATIVE_INFINITY));
+        assertNull(SasConstants.toDateTime(1e300));
+        assertNull(SasConstants.toDateTime(null));
     }
 }

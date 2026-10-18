@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import net.cumba.sasutils.Dataset;
@@ -54,7 +55,8 @@ public class LibraryBdat extends Library
     public @Nullable LocalDateTime getModified()
     {
         Optional<LocalDateTime> zdt = datasets.stream().map(DatasetBdat::getHeader3)
-                .map(Header3::getModified).max(Comparator.comparing(Function.identity()));
+                .map(Header3::getModified).filter(Objects::nonNull)
+                .max(Comparator.comparing(Function.identity()));
         return zdt.orElse(null);
     }
 
@@ -63,7 +65,8 @@ public class LibraryBdat extends Library
     public @Nullable LocalDateTime getCreated()
     {
         Optional<LocalDateTime> zdt = datasets.stream().map(DatasetBdat::getHeader3)
-                .map(Header3::getCreated).min(Comparator.comparing(Function.identity()));
+                .map(Header3::getCreated).filter(Objects::nonNull)
+                .min(Comparator.comparing(Function.identity()));
         return zdt.orElse(null);
     }
 

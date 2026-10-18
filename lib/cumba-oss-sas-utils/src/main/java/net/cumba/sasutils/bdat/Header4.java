@@ -11,6 +11,7 @@ package net.cumba.sasutils.bdat;
 
 import java.time.LocalDateTime;
 import net.cumba.sasutils.SasConstants;
+import org.jspecify.annotations.Nullable;
 import org.thshsh.struct.StructEntity;
 import org.thshsh.struct.StructToken;
 import org.thshsh.struct.StructTokenPrefix;
@@ -140,9 +141,9 @@ public class Header4
      * (seconds since 1960-01-01, fractional seconds floored). What SAS records there is not
      * established by this reader.
      *
-     * @return the timestamp
+     * @return the timestamp, or {@code null} when the stored value is no date-time
      */
-    public LocalDateTime getTimestamp()
+    public @Nullable LocalDateTime getTimestamp()
     {
         return SasConstants.toDateTime(otherTimestamp);
     }

@@ -12,10 +12,12 @@ package net.cumba.sasutils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 
 import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.io.IOUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,18 +69,31 @@ public final class SasConstants
     /**
      * Converts a SAS date-time value - seconds since {@link #EPOCH}, 1960-01-01T00:00:00 - to a
      * {@link LocalDateTime}, rounding fractional seconds down (toward negative infinity) on both
-     * sides of the epoch. A NaN converts to the epoch itself; a value outside the
-     * {@link LocalDateTime} range throws a {@code DateTimeException}.
+     * sides of the epoch. A value that is no date-time - {@code null}, a NaN (a SAS missing value),
+     * an infinity, or a number outside the {@link LocalDateTime} range - converts to {@code null}:
+     * a NaN used to become the epoch itself, and an infinity failed with a
+     * {@code DateTimeException}.
      *
      * @param d
-     *            the SAS date-time value in seconds; must not be {@code null}
-     * @return the date-time, without time zone
+     *            the SAS date-time value in seconds, or {@code null}
+     * @return the date-time, without time zone, or {@code null} when {@code d} is no date-time
      */
-    public static LocalDateTime toDateTime(Double d)
+    public static @Nullable LocalDateTime toDateTime(@Nullable Double d)
     {
-        // Math.floor (not Double.longValue, which truncates toward zero) so the rounding
-        // direction is consistent on both sides of the SAS epoch.
-        return EPOCH.plusSeconds((long) Math.floor(d));
+        if (d == null || !Double.isFinite(d))
+        {
+            return null;
+        }
+        try
+        {
+            // Math.floor (not Double.longValue, which truncates toward zero) so the rounding
+            // direction is consistent on both sides of the SAS epoch.
+            return EPOCH.plusSeconds((long) Math.floor(d));
+        }
+        catch (DateTimeException e)
+        {
+            return null;
+        }
     }
 
 }
