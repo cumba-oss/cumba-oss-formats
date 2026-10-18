@@ -10,6 +10,7 @@
 package net.cumba.sasutils.bdat;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -701,6 +702,20 @@ public class DatasetBdat extends Dataset
     public void setVariables(List<? extends Variable> variables)
     {
         this.variables = (List<VariableBdat>) variables;
+    }
+
+
+    /**
+     * Streams the observations from this dataset's own file when it was parsed from one; a dataset
+     * of a directory library would otherwise open the library's file, which is the directory.
+     * Without a file of its own (parsed from a stream) it reads the library's file, as
+     * {@link Dataset#streamObservations()} does.
+     */
+    @Override
+    public Stream<Observation> streamObservations() throws IOException
+    {
+        File own = file;
+        return own != null ? streamObservations(own) : super.streamObservations();
     }
 
 
