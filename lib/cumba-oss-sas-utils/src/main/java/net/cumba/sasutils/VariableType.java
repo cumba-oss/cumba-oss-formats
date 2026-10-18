@@ -9,6 +9,12 @@
  */
 package net.cumba.sasutils;
 
+/**
+ * Storage type of a SAS variable: {@code NUMERIC} (floating point) or {@code CHARACTER}
+ * (fixed-width text). The constant order matches the SAS type codes 1 = numeric and 2 = character;
+ * the XPT reader ({@code VariableXpt#getType()}) indexes {@code values()} by code minus one, so the
+ * order must not change.
+ */
 public enum VariableType
 {
     NUMERIC, CHARACTER;

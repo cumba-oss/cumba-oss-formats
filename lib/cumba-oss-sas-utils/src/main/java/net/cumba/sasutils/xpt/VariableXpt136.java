@@ -24,6 +24,13 @@ import org.thshsh.struct.StructEntity;
 public class VariableXpt136 extends VariableXpt
 {
 
+    /**
+     * Always throws: the 136-byte NAMESTR layout is not implemented (its trailing filler would have
+     * to be 48 bytes instead of the 52 declared in {@link VariableXpt}).
+     *
+     * @throws NotImplementedException
+     *             always
+     */
     public VariableXpt136()
     {
         throw new NotImplementedException();

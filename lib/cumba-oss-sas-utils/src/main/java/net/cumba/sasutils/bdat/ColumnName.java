@@ -15,6 +15,12 @@ import org.thshsh.struct.StructToken;
 
 // @StructToken fields plus dataset are populated by the deserialiser / parser after construction —
 // hence the Init suppression.
+/**
+ * One entry of the SAS7BDAT column names subheader, 8 bytes in both layouts: a reference to the
+ * column's name in a column text subheader (text subheader index, offset, length) and the column's
+ * sort-order byte. The fields are filled by the struct deserialiser and the owning dataset by the
+ * parser; {@link #getName()} resolves the name through that dataset.
+ */
 @SuppressWarnings("NullAway.Init")
 public class ColumnName
 {
@@ -95,6 +101,14 @@ public class ColumnName
     }
 
 
+    /**
+     * Resolves this column's name: the slice of {@code length} bytes at offset {@code start} in the
+     * text subheader number {@code index}, with NUL padding turned into spaces and trailing
+     * whitespace removed (see {@link DatasetBdat#getSubHeaderString(int, int, int, boolean)}).
+     *
+     * @return the name, or {@code null} when the stored length is 0 or the dataset has no text
+     *         subheader with that index
+     */
     public @Nullable String getName()
     {
         return dataset.getSubHeaderString(index, start, length).orElse(null);

@@ -24,6 +24,12 @@ import org.jspecify.annotations.Nullable;
 
 // variables is built lazily by getVariables(); the constructor only sets header, so it does not
 // initialise variables — hence the Init suppression.
+/**
+ * One dataset (member) of an XPT (SAS transport version 5) library: the member header records, the
+ * variables described by its NAMESTR records, and the byte offset at which its observation records
+ * start. Observations are read on demand by {@link ObservationIteratorXpt}. The format records no
+ * row count, so {@link #getRowCount()} always returns {@code null}.
+ */
 @SuppressWarnings("NullAway.Init")
 public class DatasetXpt extends Dataset
 {
@@ -34,6 +40,15 @@ public class DatasetXpt extends Dataset
 
     protected long observationStartByte;
 
+    /**
+     * Creates a member of {@code lib} described by {@code header}; {@link ParserXpt} then adds the
+     * variables and records the observation start byte.
+     *
+     * @param lib
+     *            the library (file) the member belongs to
+     * @param header
+     *            the member's parsed header records
+     */
     public DatasetXpt(LibraryXpt lib, DatasetHeaderXpt header)
     {
         super(lib);
@@ -55,12 +70,23 @@ public class DatasetXpt extends Dataset
     }
 
 
+    /**
+     * Returns the dataset label stored in the member header.
+     *
+     * @return the dataset label
+     */
     public String getLabel()
     {
         return header.getLabel();
     }
 
 
+    /**
+     * Replaces the dataset label held in the member header object; the file is not changed.
+     *
+     * @param label
+     *            the new dataset label
+     */
     public void setLabel(String label)
     {
         header.setLabel(label);

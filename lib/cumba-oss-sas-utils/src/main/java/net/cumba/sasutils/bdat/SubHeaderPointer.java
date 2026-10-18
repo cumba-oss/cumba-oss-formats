@@ -16,6 +16,13 @@ import org.thshsh.struct.StructToken;
 
 // @StructToken fields plus signature/subHeader are populated by the deserialiser / parser after
 // construction, so the constructor does not initialise them — hence the Init suppression.
+/**
+ * One entry of a page's subheader pointer table: where a subheader lies on the page (offset and
+ * length; 4-byte fields in {@link net.cumba.sasutils.bdat.x32.SubHeaderPointer32}, 8-byte fields in
+ * {@link net.cumba.sasutils.bdat.x64.SubHeaderPointer64}), its compression flag and its category.
+ * Once the parser has read the subheader's first word it also holds the signature and, for the
+ * kinds the parser decodes and keeps, the decoded subheader.
+ */
 @SuppressWarnings("NullAway.Init")
 public abstract class SubHeaderPointer
 {
@@ -40,9 +47,20 @@ public abstract class SubHeaderPointer
 
     public SubHeader subHeader;
 
+    /**
+     * The subheader's offset from the start of its page.
+     *
+     * @return the 0-based offset in bytes
+     */
     public abstract Long getPageOffset();
 
 
+    /**
+     * The subheader's length; for a row stored as a data subheader, the row's stored (possibly
+     * compressed) length.
+     *
+     * @return the length in bytes
+     */
     public abstract Long getLength();
 
 
@@ -58,6 +76,11 @@ public abstract class SubHeaderPointer
     }
 
 
+    /**
+     * The decoded compression flag.
+     *
+     * @return the flag, or {@code null} when the stored byte is not a known flag
+     */
     public @Nullable CompressionType getCompressionType()
     {
         return CompressionType.fromId(compressionTypeId.intValue());
@@ -94,12 +117,24 @@ public abstract class SubHeaderPointer
     }
 
 
+    /**
+     * Sets the category byte. Despite its name, this setter writes {@link #categoryId}, not
+     * {@link #compressionTypeId}.
+     *
+     * @param compressed
+     *            the category byte to store
+     */
     public void setCompressed(Byte compressed)
     {
         this.categoryId = compressed;
     }
 
 
+    /**
+     * The decoded category.
+     *
+     * @return the category, or {@code null} when the stored byte is not a known category
+     */
     public @Nullable SubHeaderCategory getCategory()
     {
         return SubHeaderCategory.fromId(categoryId.intValue());

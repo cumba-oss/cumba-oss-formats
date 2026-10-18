@@ -29,6 +29,16 @@ import org.thshsh.struct.TokenType;
 // currentPageObservationIterator is initialised by advanceToNextNonEmptyPage() (called from the
 // constructor), which always assigns it the chained iterator or EMPTY_ITERATOR — NullAway cannot
 // trace that through the helper, hence the Init suppression.
+/**
+ * Iterates the observations of a SAS7BDAT dataset as decoded {@link Observation}s, reading from the
+ * dataset's file. It first visits the pages the parser holds that carry observations, then reads
+ * the remaining pages one at a time from the file, at header length plus page index times page
+ * size. On each page, rows stored as data subheaders (compressed files) come before the block rows
+ * of the data area; deleted block rows are skipped. Iteration ends after the dataset's row count or
+ * when the pages run out.
+ * <p>
+ * Not thread-safe; it moves the file position of the stream it was given.
+ */
 @SuppressWarnings("NullAway.Init")
 public class ObservationIteratorBdat implements Iterator<Observation>
 {
@@ -51,6 +61,16 @@ public class ObservationIteratorBdat implements Iterator<Observation>
 
     protected long rowCount;
 
+    /**
+     * Creates an iterator positioned before the first observation.
+     *
+     * @param dataset
+     *            the parsed dataset
+     * @param stream
+     *            a random-access stream over the dataset's file
+     * @throws IllegalStateException
+     *             if the dataset's row count is unavailable or a page cannot be read
+     */
     public ObservationIteratorBdat(DatasetBdat dataset, RandomAccessFileInputStream stream)
     {
 
@@ -197,6 +217,28 @@ public class ObservationIteratorBdat implements Iterator<Observation>
     }
 
 
+    /**
+     * Reads one row from the stream's current position, decompresses it when it is shorter than the
+     * dataset's row length, and decodes every variable. Character values become strings with
+     * trailing whitespace removed. Numeric values of 8 bytes, and of 3 to 7 bytes (a truncated
+     * double, zero-extended), become {@link Double}; a 1-byte numeric is decoded as a
+     * {@link Boolean} and a 2-byte numeric as a {@link Short}. Resolves the compression algorithm
+     * from {@code member} on every compressed row.
+     *
+     * @param member
+     *            the dataset the row belongs to
+     * @param stream
+     *            the stream, positioned at the start of the row
+     * @param rowDataLength
+     *            the row's stored length in bytes; for a compressed row, its compressed length
+     * @return the decoded observation
+     * @throws IOException
+     *             if the read fails, or the row is compressed and the algorithm is missing or
+     *             unsupported, or the compressed data cannot be decoded
+     * @throws IllegalArgumentException
+     *             if a row of an uncompressed dataset is shorter than the row length, or a numeric
+     *             variable is longer than 8 bytes
+     */
     public static Observation readRowFromStream(DatasetBdat member,
             RandomAccessFileInputStream stream, Integer rowDataLength)
         throws IOException
@@ -306,6 +348,12 @@ public class ObservationIteratorBdat implements Iterator<Observation>
         return currentObservation;
     }
 
+    /**
+     * Iterates the block rows in the data area of one page (the uncompressed rows of a data or
+     * mixed page), skipping the rows the page's deleted-row markers flag. Rows are decoded with
+     * {@link ObservationIteratorBdat#readRowFromStream(DatasetBdat, RandomAccessFileInputStream, Integer)};
+     * the next live row is read ahead so that {@link #hasNext()} is exact.
+     */
     public static class DataBlockIterator implements Iterator<Observation>
     {
 
@@ -328,6 +376,18 @@ public class ObservationIteratorBdat implements Iterator<Observation>
         /** The next valid (non-deleted) observation, pre-fetched to support hasNext(). */
         private @Nullable Observation nextObservation;
 
+        /**
+         * Creates an iterator over the block rows of {@code page} and reads its first live row.
+         *
+         * @param dataset
+         *            the parsed dataset
+         * @param page
+         *            the page, with its deleted-row markers already read
+         * @param in
+         *            a random-access stream over the dataset's file
+         * @throws IllegalStateException
+         *             if reading the first row fails
+         */
         public DataBlockIterator(DatasetBdat dataset, Page page, RandomAccessFileInputStream in)
         {
             this.dataset = dataset;
@@ -402,6 +462,10 @@ public class ObservationIteratorBdat implements Iterator<Observation>
     }
 
 
+    /**
+     * Iterates the rows stored as data subheaders on one page (the rows of a compressed file), in
+     * subheader-pointer order, decompressing each.
+     */
     public static class DataSubHeaderIterator implements Iterator<Observation>
     {
 
@@ -416,6 +480,16 @@ public class ObservationIteratorBdat implements Iterator<Observation>
 
         protected Iterator<SubHeaderPointer> dataSubHeadersIterator;
 
+        /**
+         * Creates an iterator over the data subheaders of {@code page}.
+         *
+         * @param dataset
+         *            the parsed dataset
+         * @param page
+         *            the page, with its subheader pointers and their signatures loaded
+         * @param in
+         *            a random-access stream over the dataset's file
+         */
         public DataSubHeaderIterator(DatasetBdat dataset, Page page, RandomAccessFileInputStream in)
         {
             this.dataset = dataset;

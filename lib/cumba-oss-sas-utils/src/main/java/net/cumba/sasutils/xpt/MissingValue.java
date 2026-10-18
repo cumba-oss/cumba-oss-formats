@@ -39,6 +39,15 @@ public enum MissingValue
     }
 
 
+    /**
+     * Maps the lead byte of an XPT missing numeric value to its special-missing tag.
+     *
+     * @param c
+     *            the lead byte as a character: {@code A} to {@code Z} for {@code .A} to {@code .Z},
+     *            or {@code _} for {@code ._}
+     * @return the matching tag, or {@code null} for any other character - including {@code .}, the
+     *         ordinary missing value, which has no tag
+     */
     public static @Nullable MissingValue fromCharacter(char c)
     {
         for (MissingValue mv : values())

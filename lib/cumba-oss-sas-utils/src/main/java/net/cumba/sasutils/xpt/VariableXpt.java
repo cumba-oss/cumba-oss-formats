@@ -20,6 +20,13 @@ import org.thshsh.struct.TokenType;
 // All @StructToken fields are populated by the org.thshsh.struct deserialiser after construction
 // (reflective field assignment NullAway cannot see), so the no-arg constructor does not initialise
 // them — hence the Init suppression.
+/**
+ * One NAMESTR record of an XPT member, describing a variable: the type code (1 numeric, 2
+ * character), the value length in bytes, the 1-based variable number, name, label, format and
+ * informat names with width and decimals, and the variable's byte offset within an observation
+ * record. The public fields are filled by the {@code org.thshsh.struct} reader in big-endian byte
+ * order; the record layouts are {@link VariableXpt140} (standard) and {@link VariableXpt136}.
+ */
 @SuppressWarnings("NullAway.Init")
 public class VariableXpt extends Variable
 {

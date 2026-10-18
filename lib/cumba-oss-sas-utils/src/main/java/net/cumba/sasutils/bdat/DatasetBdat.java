@@ -39,6 +39,18 @@ import org.thshsh.struct.Struct;
 // the parser after construction via setters, and dereferences are guarded by null checks or an
 // IllegalStateException ("metadata not yet parsed"), so the constructor does not initialise them --
 // hence the Init suppression.
+/**
+ * A dataset read from a SAS7BDAT file: the parsed file header blocks, the metadata subheaders (row
+ * size, column size, column names, column attributes, format and label, column text) and the pages
+ * the parser read. {@link ParserBdat} creates instances and fills these parts after construction;
+ * until it has, the metadata accessors fail, some with an {@link IllegalStateException}, the others
+ * with a {@link NullPointerException}. The parser keeps the pages up to the first one that carries
+ * observations; the observation readers read the remaining pages from the file without adding them
+ * here.
+ * <p>
+ * Instances are not synchronised. {@link #getPageHeaderByteCount()} and
+ * {@link #getSubHeaderPointerByteCount()} may be called from worker threads.
+ */
 @SuppressWarnings("NullAway.Init")
 public class DatasetBdat extends Dataset
 {
@@ -92,18 +104,36 @@ public class DatasetBdat extends Dataset
 
     protected @Nullable File file;
 
+    /**
+     * Creates an empty dataset with no library and no file, to be filled by the parser.
+     */
     public DatasetBdat()
     {
         super(null);
     }
 
 
+    /**
+     * Creates an empty dataset of {@code lib} that is not tied to a file, to be filled by the
+     * parser.
+     *
+     * @param lib
+     *            the library the dataset belongs to, or {@code null}
+     */
     public DatasetBdat(@Nullable LibraryBdat lib)
     {
         super(lib);
     }
 
 
+    /**
+     * Creates an empty dataset of {@code lib} read from {@code file}, to be filled by the parser.
+     *
+     * @param lib
+     *            the library the dataset belongs to, or {@code null}
+     * @param file
+     *            the SAS7BDAT file, or {@code null} when the dataset is read from a stream
+     */
     public DatasetBdat(@Nullable LibraryBdat lib, @Nullable File file)
     {
         super(lib);
@@ -117,6 +147,14 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The number of columns, as the row size subheader records it (the sum of its two column-count
+     * fields).
+     *
+     * @return the column count
+     * @throws IllegalStateException
+     *             if the row size subheader has not been parsed yet
+     */
     public Long getColumnCount()
     {
         if (rowSizeSubHeader == null)
@@ -148,6 +186,13 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The length in bytes of one uncompressed row, from the row size subheader.
+     *
+     * @return the row length in bytes
+     * @throws IllegalStateException
+     *             if the row size subheader has not been parsed yet
+     */
     public Long getRowLength()
     {
         if (rowSizeSubHeader == null)
@@ -169,30 +214,60 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The page count the row size subheader records. The parser and the observation readers iterate
+     * over the file header's page count ({@link Header3#getPageCount()}) instead.
+     *
+     * @return the page count from the row size subheader
+     */
     public Long getPageCount()
     {
         return rowSizeSubHeader.getPageCount();
     }
 
 
+    /**
+     * Whether the rows are compressed: true when the row size subheader gives the
+     * compression-method text a non-zero length.
+     *
+     * @return true for a compressed dataset
+     */
     public Boolean getCompressed()
     {
         return rowSizeSubHeader.getCompressed();
     }
 
 
+    /**
+     * The row count the row size subheader records, including rows marked deleted; the same value
+     * as {@link #getRowCount()}, without its check that the metadata has been parsed.
+     *
+     * @return the total row count
+     */
     public Long getObservationCount()
     {
         return rowSizeSubHeader.getRowCount();
     }
 
 
+    /**
+     * The number of columns; the same value as {@link #getColumnCount()}, without its check that
+     * the metadata has been parsed.
+     *
+     * @return the column count
+     */
     public Long getVariableCount()
     {
         return rowSizeSubHeader.getColumnCount();
     }
 
 
+    /**
+     * The number of rows the row size subheader records as deleted; they are included in
+     * {@link #getRowCount()}.
+     *
+     * @return the deleted-row count
+     */
     public Long getDeletedObservationCount()
     {
         return rowSizeSubHeader.getDeletedRowCount();
@@ -220,6 +295,15 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * Streams the column text subheaders ({@link SubHeaderSignature#STRING}) on the pages this
+     * dataset holds, in page order and, within a page, in subheader-pointer order. A subheader's
+     * position in this stream is the text subheader index that name, label, format and
+     * dataset-string references use. The stream is lazy: it walks {@link #getPages()} when
+     * consumed.
+     *
+     * @return the text subheaders
+     */
     public Stream<TextSubHeader> getStringSubHeaders()
     {
         return getPages().stream().map(Page::getSubHeaderPointers).flatMap(List::stream)
@@ -228,6 +312,13 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * Streams the format and label subheaders ({@link SubHeaderSignature#FORMAT_AND_LABEL}) on the
+     * pages this dataset holds, in page and subheader-pointer order; there is one per column, in
+     * column order. The stream is lazy: it walks {@link #getPages()} when consumed.
+     *
+     * @return the format and label subheaders
+     */
     public Stream<FormatAndLabelSubHeader> getFormatAndLabelSubHeaders()
     {
         return getPages().stream().map(Page::getSubHeaderPointers).flatMap(List::stream)
@@ -236,12 +327,28 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * Resolves a column name entry to its text.
+     *
+     * @param sh
+     *            the column name entry
+     * @return the name, right-trimmed, or empty when its stored length is 0 or the referenced text
+     *         subheader does not exist
+     */
     public Optional<String> getColumnName(ColumnName sh)
     {
         return getSubHeaderString(sh.index, sh.start, sh.length);
     }
 
 
+    /**
+     * Resolves the format name a format and label subheader refers to.
+     *
+     * @param sh
+     *            the column's format and label subheader
+     * @return the format name, right-trimmed, or empty when the subheader stores none (length 0) or
+     *         the referenced text subheader does not exist
+     */
     public Optional<String> getFormatName(FormatAndLabelSubHeader sh)
     {
         if (sh.formatLength == 0)
@@ -252,6 +359,14 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * Resolves the label a format and label subheader refers to.
+     *
+     * @param sh
+     *            the column's format and label subheader
+     * @return the label, right-trimmed, or empty when the subheader stores none (length 0) or the
+     *         referenced text subheader does not exist
+     */
     public Optional<String> getLabel(FormatAndLabelSubHeader sh)
     {
         if (sh.labelLength == 0)
@@ -262,12 +377,46 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * Slices a metadata string out of a column text subheader and right-trims it; the same as
+     * {@link #getSubHeaderString(int, int, int, boolean)} with {@code trim} set.
+     *
+     * @param index
+     *            the 0-based position of the text subheader in {@link #getStringSubHeaders()}
+     * @param start
+     *            the string's offset as stored in the file, counted from the end of the text
+     *            subheader's signature
+     * @param length
+     *            the string's length in bytes
+     * @return the string, or empty when {@code length} is 0 or there is no text subheader at {@code
+     * index}
+     */
     public Optional<String> getSubHeaderString(int index, int start, int length)
     {
         return getSubHeaderString(index, start, length, true);
     }
 
 
+    /**
+     * Slices a metadata string out of a column text subheader. Every metadata string of a SAS7BDAT
+     * file (column names, labels and formats, the dataset label, creator process and software, the
+     * compression method) is stored this way. NUL bytes in the slice become spaces, because some
+     * writers pad with NUL instead of blanks.
+     *
+     * @param index
+     *            the 0-based position of the text subheader in {@link #getStringSubHeaders()}
+     * @param start
+     *            the string's offset as stored in the file, counted from the end of the text
+     *            subheader's signature
+     * @param length
+     *            the string's length in bytes
+     * @param trim
+     *            whether to strip trailing whitespace; leading whitespace is always kept
+     * @return the string, or empty when {@code length} is 0 or there is no text subheader at {@code
+     * index}
+     * @throws StringIndexOutOfBoundsException
+     *             if the slice lies outside the text subheader
+     */
     public Optional<String> getSubHeaderString(int index, int start, int length, boolean trim)
     {
         if (length == 0)
@@ -307,12 +456,23 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The file's byte order, from the endianness flag of the first header block.
+     *
+     * @return {@code Little} or {@code Big}
+     */
     public ByteOrder getByteOrder()
     {
         return header1.littleEndian ? ByteOrder.Little : ByteOrder.Big;
     }
 
 
+    /**
+     * The platform that wrote the file, from the platform byte of the second header block: {@code
+     * '1'} is UNIX, {@code '2'} is WINDOWS, anything else UNKNOWN.
+     *
+     * @return the platform, never {@code null}
+     */
     public Platform getPlatform()
     {
         return switch (header2.platform)
@@ -324,6 +484,12 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The compression-method text, read from the first text subheader at the position the row size
+     * subheader gives; {@code SASYZCRL} or {@code SASYZCR2} for the methods this reader decodes.
+     *
+     * @return the method text, right-trimmed, or empty when the file stores none
+     */
     public Optional<String> getCompression()
     {
         return getSubHeaderString(0, rowSizeSubHeader.getCompressionMethodOffset(),
@@ -331,6 +497,13 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The compression algorithm named by {@link #getCompression()}. Walks the text subheaders on
+     * every call.
+     *
+     * @return the algorithm, or {@code null} when the file names no method or one that is not a
+     *         {@link CompressionAlgorithm} constant
+     */
     public @Nullable CompressionAlgorithm getCompressionAlgorithm()
     {
         Optional<String> comp = getCompression();
@@ -352,6 +525,12 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The dataset label, read from the first text subheader at the position the row size subheader
+     * gives.
+     *
+     * @return the label, right-trimmed, or empty when the file stores none
+     */
     public Optional<String> getDataSetLabel()
     {
         return getSubHeaderString(0, rowSizeSubHeader.getLabelOffset(),
@@ -359,6 +538,12 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The creator process text (the SAS process that wrote the file), read from the first text
+     * subheader at the position the row size subheader gives.
+     *
+     * @return the text, right-trimmed, or empty when the file stores none
+     */
     public Optional<String> getCreatorProcess()
     {
         return getSubHeaderString(0, rowSizeSubHeader.getCreatorProcOffset(),
@@ -366,6 +551,12 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The creator software text, read from the first text subheader at the position the row size
+     * subheader gives.
+     *
+     * @return the text, right-trimmed, or empty when the file stores none
+     */
     public Optional<String> getCreatorSoftware()
     {
         return getSubHeaderString(0, rowSizeSubHeader.getCreatorSoftwareOffset(),
@@ -411,6 +602,12 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * Whether the file uses the 64-bit layout (8-byte integers, offsets and subheader pointers), as
+     * the first header block's alignment byte says.
+     *
+     * @return true for a 64-bit file
+     */
     public Boolean get64Bit()
     {
         return header1.get64Bit();
@@ -493,12 +690,26 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * The struct that reads a page header in this file's layout and byte order:
+     * {@link PageHeader32} or {@link PageHeader64}. Each call creates a new struct; per-page code
+     * should take the size from {@link #getPageHeaderByteCount()}.
+     *
+     * @return a new page-header struct
+     */
     public Struct<? extends PageHeader> getPageHeaderStruct()
     {
         return getStruct(PageHeader32.class, PageHeader64.class);
     }
 
 
+    /**
+     * The struct that reads a subheader pointer in this file's layout and byte order:
+     * {@link SubHeaderPointer32} or {@link SubHeaderPointer64}. Each call creates a new struct;
+     * per-page code should take the size from {@link #getSubHeaderPointerByteCount()}.
+     *
+     * @return a new subheader-pointer struct
+     */
     public Struct<? extends SubHeaderPointer> getSubHeaderPointerStruct()
     {
         return getStruct(SubHeaderPointer32.class, SubHeaderPointer64.class);
@@ -541,12 +752,35 @@ public class DatasetBdat extends Dataset
     }
 
 
+    /**
+     * Creates a struct for a record whose layout is the same in 32- and 64-bit files, set to this
+     * file's byte order.
+     *
+     * @param <T>
+     *            the record type
+     * @param classs
+     *            the record class
+     * @return a new struct
+     */
     public <T> Struct<T> getStruct(Class<? extends T> classs)
     {
         return getStruct(classs, null);
     }
 
 
+    /**
+     * Creates a struct set to this file's byte order for the 32-bit or the 64-bit variant of a
+     * record, chosen by {@link #get64Bit()}.
+     *
+     * @param <T>
+     *            the common supertype of the variants
+     * @param classs
+     *            the record class for 32-bit files, and for both layouts when {@code class64} is
+     *            {@code null}
+     * @param class64
+     *            the record class for 64-bit files, or {@code null}
+     * @return a new struct for the chosen class
+     */
     @SuppressWarnings("unchecked")
     public <T> Struct<T> getStruct(Class<? extends T> classs, @Nullable Class<? extends T> class64)
     {

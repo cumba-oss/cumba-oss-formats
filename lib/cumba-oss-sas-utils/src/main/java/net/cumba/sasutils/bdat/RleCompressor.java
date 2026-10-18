@@ -14,6 +14,13 @@ import java.util.Arrays;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Decompresses rows compressed with the run-length scheme SAS names {@code SASYZCRL}. The high
+ * nibble of each control byte selects the command: a literal copy, a run of a repeated byte, or a
+ * run of blanks, at-sign (0x40) bytes or zero bytes. Control bytes {@code 0x2n} and {@code 0x3n}
+ * are refused, and so are literals that run past the end of the input, with an {@link IOException}.
+ * Stateless.
+ */
 public class RleCompressor implements Compressor
 {
 

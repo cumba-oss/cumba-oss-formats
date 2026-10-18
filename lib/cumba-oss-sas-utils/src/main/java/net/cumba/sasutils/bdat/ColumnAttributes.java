@@ -17,6 +17,14 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * One entry of the SAS7BDAT column attributes subheader: where a column's value lies in an
+ * uncompressed row, how many bytes it occupies, and whether it is numeric or character. The offset
+ * field differs in width between the layouts, so an entry is 12 bytes in a 32-bit file
+ * ({@link net.cumba.sasutils.bdat.x32.ColumnAttributes32}) and 16 bytes in a 64-bit file
+ * ({@link net.cumba.sasutils.bdat.x64.ColumnAttributes64}). The fields are filled by the struct
+ * deserialiser.
+ */
 @SuppressWarnings("NullAway.Init")
 public abstract class ColumnAttributes
 {
@@ -42,6 +50,13 @@ public abstract class ColumnAttributes
     }
 
 
+    /**
+     * Maps the stored type id to a variable type: 1 is numeric, 2 is character.
+     *
+     * @return the column's type
+     * @throws IllegalArgumentException
+     *             if the stored id is neither 1 nor 2
+     */
     public VariableType getVariableType()
     {
         int index = variableTypeId - 1;
@@ -54,6 +69,11 @@ public abstract class ColumnAttributes
     }
 
 
+    /**
+     * The byte offset of this column's value from the start of an uncompressed row.
+     *
+     * @return the 0-based offset in bytes
+     */
     public abstract Long getOffset();
 
 

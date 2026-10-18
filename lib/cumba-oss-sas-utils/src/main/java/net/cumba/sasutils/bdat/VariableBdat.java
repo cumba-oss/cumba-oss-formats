@@ -13,6 +13,10 @@ import net.cumba.sasutils.Variable;
 import net.cumba.sasutils.VariableType;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A column of a SAS7BDAT dataset, assembled from its three metadata entries: the column name entry,
+ * the column attributes entry and the format and label subheader.
+ */
 public class VariableBdat extends Variable
 {
 
@@ -22,6 +26,16 @@ public class VariableBdat extends Variable
 
     protected ColumnAttributes attributes;
 
+    /**
+     * Creates a column from its metadata entries.
+     *
+     * @param formatAndLabel
+     *            the column's format and label subheader
+     * @param columnName
+     *            the column's entry in the column names subheader
+     * @param atts
+     *            the column's entry in the column attributes subheader
+     */
     public VariableBdat(FormatAndLabelSubHeader formatAndLabel, ColumnName columnName,
             ColumnAttributes atts)
     {
@@ -32,6 +46,11 @@ public class VariableBdat extends Variable
     }
 
 
+    /**
+     * The byte offset of this column's value from the start of an uncompressed row.
+     *
+     * @return the 0-based offset in bytes
+     */
     public Long getOffset()
     {
         return attributes.getOffset();
@@ -45,6 +64,11 @@ public class VariableBdat extends Variable
     }
 
 
+    /**
+     * The column's width in bytes, as the column attributes entry records it.
+     *
+     * @return the width in bytes
+     */
     public Integer getLength()
     {
         return attributes.width;
@@ -73,6 +97,11 @@ public class VariableBdat extends Variable
     }
 
 
+    /**
+     * The format and label subheader that describes this column.
+     *
+     * @return the format and label subheader
+     */
     public FormatAndLabelSubHeader getFormatAndLabelSubHeader()
     {
         return formatAndLabel;

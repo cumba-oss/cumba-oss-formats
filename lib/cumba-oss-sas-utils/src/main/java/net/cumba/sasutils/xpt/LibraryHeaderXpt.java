@@ -17,6 +17,13 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The library header at the start of an XPT (SAS transport version 5) file: the
+ * {@code LIBRARY HEADER RECORD}, then the record that names {@code SAS}/{@code SASLIB} and carries
+ * the SAS version, operating system and creation timestamp, then the modification timestamp. The
+ * fields are filled by the {@code org.thshsh.struct} reader, which also checks the constant parts
+ * declared here.
+ */
 @SuppressWarnings("NullAway.Init")
 @StructEntity(charset = LibraryXpt.METADATA_CHARSET_NAME, trimAndPad = true)
 public class LibraryHeaderXpt

@@ -58,6 +58,19 @@ public class ObservationIteratorXpt implements Iterator<Observation>
 
     protected Boolean needToRead = true;
 
+    /**
+     * Creates an iterator over the observations of member {@code m}. The observation record layout
+     * is derived from the member's variables (numeric values as raw bytes, character values as
+     * text), so they must already be parsed. The iterator does not close {@code in}.
+     *
+     * @param m
+     *            the member whose observations are read
+     * @param in
+     *            a stream over the whole XPT file, positioned at its first byte; the iterator skips
+     *            to the member's observation start byte
+     * @throws IllegalArgumentException
+     *             wrapping the {@link IOException} if skipping to the observation start fails
+     */
     public ObservationIteratorXpt(DatasetXpt m, InputStream in)
     {
 
@@ -169,6 +182,19 @@ public class ObservationIteratorXpt implements Iterator<Observation>
     }
 
 
+    /**
+     * Reads the next observation as a plain value list instead of an {@link Observation}. Values
+     * are in variable order: character values as unpacked from the record, numeric values converted
+     * by {@link #ibmToIeee(byte[])} to a {@link Double}, or {@code null} for any SAS missing value.
+     * Every {@code byte[]} token is converted, without consulting the variable type.
+     *
+     * @return the observation's values (a mutable list)
+     * @throws NoSuchElementException
+     *             if the member has no further observation
+     * @throws IllegalStateException
+     *             if reading fails, the record does not unpack into one value per variable, or a
+     *             numeric value is unreadable
+     */
     public List<Object> nextNative()
     {
 

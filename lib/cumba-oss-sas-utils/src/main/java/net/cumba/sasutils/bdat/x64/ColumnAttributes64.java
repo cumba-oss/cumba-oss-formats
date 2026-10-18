@@ -15,6 +15,10 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The 64-bit layout of a column attributes entry: the column's offset in the row is an 8-byte
+ * integer, for 16 bytes per entry.
+ */
 @SuppressWarnings("NullAway.Init")
 public class ColumnAttributes64 extends ColumnAttributes
 {

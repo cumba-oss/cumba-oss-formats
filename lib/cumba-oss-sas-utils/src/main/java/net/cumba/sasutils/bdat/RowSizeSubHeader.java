@@ -16,6 +16,14 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The SAS7BDAT row size subheader (signature {@link SubHeaderSignature#ROW_SIZE}): the
+ * dataset-level counts (row length, row count, deleted-row count, column count, page size, rows per
+ * mixed page, page counts) and the offsets and lengths of the dataset label, creator software,
+ * creator process and compression-method text in the first column text subheader. Its integer
+ * fields are 4 bytes wide in a 32-bit file ({@link net.cumba.sasutils.bdat.x32.RowSizeSubHeader32})
+ * and 8 in a 64-bit file ({@link net.cumba.sasutils.bdat.x64.RowSizeSubHeader64}).
+ */
 @SuppressWarnings("NullAway.Init")
 public abstract class RowSizeSubHeader extends SubHeader
 {
@@ -381,45 +389,116 @@ public abstract class RowSizeSubHeader extends SubHeader
     }
 
 
+    /**
+     * Whether the rows are compressed: true when the compression-method text has a non-zero length.
+     *
+     * @return true for a compressed dataset
+     */
     public Boolean getCompressed()
     {
         return compressionMethodLength > 0;
     }
 
 
+    /**
+     * The length in bytes of one uncompressed row.
+     *
+     * @return the row length
+     */
     public abstract Long getRowLength();
 
 
+    /**
+     * The total number of rows, including the rows marked deleted.
+     *
+     * @return the row count
+     */
     public abstract Long getRowCount();
 
 
+    /**
+     * The number of rows marked deleted; they are included in {@link #getRowCount()}.
+     *
+     * @return the deleted-row count
+     */
     public abstract Long getDeletedRowCount();
 
 
+    /**
+     * The first of the two column-count fields; the column count is their sum
+     * ({@link #getColumnCount()}).
+     *
+     * @return the first column-count field
+     */
     public abstract Long getColumnCountP1();
 
 
+    /**
+     * The second of the two column-count fields; the column count is their sum
+     * ({@link #getColumnCount()}).
+     *
+     * @return the second column-count field
+     */
     public abstract Long getColumnCountP2();
 
 
+    /**
+     * The page size in bytes as this subheader records it; the reader takes the page size from the
+     * file header ({@link Header3#getPageSize()}).
+     *
+     * @return the page size
+     */
     public abstract Long getPageSize();
 
 
+    /**
+     * The number of rows on a mixed page as this subheader records it;
+     * {@link Page#getBlockObservationCount()} uses the smaller of it and the row count.
+     *
+     * @return the mixed-page row count
+     */
     public abstract Long getMixedPageRowCount();
 
 
+    /**
+     * The page sequence value stored in this subheader; the reader does not use it.
+     *
+     * @return the stored page sequence value
+     */
     public abstract Integer getPageSequence();
 
 
+    /**
+     * The count of pages with subheaders as this subheader records it; the reader does not use it.
+     *
+     * @return the stored count
+     */
     public abstract Long getPagesWithSubHeadersCount();
 
 
+    /**
+     * The second copy of {@link #getPagesWithSubHeadersCount()} stored later in this subheader; the
+     * reader does not use it.
+     *
+     * @return the stored count
+     */
     public abstract Long getPagesWithSubHeadersCountDuplicate();
 
 
+    /**
+     * The page count as this subheader records it; the reader iterates over the file header's count
+     * ({@link Header3#getPageCount()}) instead.
+     *
+     * @return the stored page count
+     */
     public abstract Long getPageCount();
 
 
+    /**
+     * The number of columns: {@link #getColumnCountP1()} plus {@link #getColumnCountP2()}.
+     *
+     * @return the column count
+     */
     public Long getColumnCount()
     {
         return getColumnCountP1() + getColumnCountP2();

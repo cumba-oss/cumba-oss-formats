@@ -17,6 +17,13 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction, so
 // the constructor does not initialise them — hence the Init suppression.
+/**
+ * The third block of the SAS7BDAT file header: the creation and modification timestamps (seconds
+ * since the SAS epoch, 1960-01-01), the header length and the page size in bytes, and the page
+ * count, which is 4 bytes wide in a 32-bit file ({@link net.cumba.sasutils.bdat.x32.Header332}) and
+ * 8 in a 64-bit file ({@link net.cumba.sasutils.bdat.x64.Header364}). It starts after the padding
+ * given by {@link Header1#getHeader1Padding()}.
+ */
 @SuppressWarnings("NullAway.Init")
 public abstract class Header3
 {
@@ -92,15 +99,31 @@ public abstract class Header3
     }
 
 
+    /**
+     * The number of pages in the file, from the file header; the parser and the observation readers
+     * iterate over this count.
+     *
+     * @return the page count
+     */
     public abstract Long getPageCount();
 
 
+    /**
+     * The creation timestamp as a date-time; fractional seconds are floored.
+     *
+     * @return the creation time
+     */
     public LocalDateTime getCreated()
     {
         return SasConstants.toDateTime(createdTimestamp);
     }
 
 
+    /**
+     * The modification timestamp as a date-time; fractional seconds are floored.
+     *
+     * @return the modification time
+     */
     public LocalDateTime getModified()
     {
         return SasConstants.toDateTime(modifiedTimestamp);

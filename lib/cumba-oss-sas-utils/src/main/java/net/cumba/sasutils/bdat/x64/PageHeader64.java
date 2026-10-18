@@ -17,6 +17,11 @@ import org.thshsh.struct.StructToken;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The 64-bit layout of the page header, 40 bytes: the 4-byte sequence number, 20 unknown bytes and
+ * the 8-byte deleted-row pointer, then the common page type, block count and subheader count
+ * fields.
+ */
 @SuppressWarnings("NullAway.Init")
 public class PageHeader64 extends PageHeader
 {

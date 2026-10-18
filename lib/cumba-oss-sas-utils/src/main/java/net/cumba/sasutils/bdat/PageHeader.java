@@ -17,6 +17,13 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction
 // (reflective field assignment NullAway cannot see) -- hence the Init suppression.
+/**
+ * The header at the start of every SAS7BDAT page: the page sequence number, the page type, the
+ * block count, the subheader count and the deleted-row pointer. The layouts differ:
+ * {@link net.cumba.sasutils.bdat.x32.PageHeader32} is 24 bytes,
+ * {@link net.cumba.sasutils.bdat.x64.PageHeader64} is 40. The fields are filled by the struct
+ * deserialiser.
+ */
 @SuppressWarnings("NullAway.Init")
 public abstract class PageHeader
 {
@@ -37,6 +44,11 @@ public abstract class PageHeader
     })
     protected Short subHeaderCount;
 
+    /**
+     * The page type for the stored type id.
+     *
+     * @return the page type, or {@code null} when the id is not a known page type
+     */
     public @Nullable PageType getPageType()
     {
         return PageType.fromId(pageTypeId.intValue());

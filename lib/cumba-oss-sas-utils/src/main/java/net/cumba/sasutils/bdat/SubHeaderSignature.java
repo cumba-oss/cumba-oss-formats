@@ -13,6 +13,12 @@ import java.util.Arrays;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * The kind of a SAS7BDAT subheader, identified by the signature word that opens it. Each constant
+ * lists the signature values, read with the file's integer width and byte order, that identify its
+ * kind. {@code DATA} has no signature: the parser assigns it to the subheaders of a compressed file
+ * that hold rows.
+ */
 public enum SubHeaderSignature
 {
 
@@ -40,6 +46,15 @@ public enum SubHeaderSignature
     }
 
 
+    /**
+     * Looks up the kind for a signature word.
+     *
+     * @param id
+     *            the signature word at the start of a subheader, sign-extended to {@code long};
+     *            must not be {@code null}
+     * @return the kind, or {@code null} when no constant lists the value ({@code DATA} is never
+     *         returned)
+     */
     public static @Nullable SubHeaderSignature fromId(Long id)
     {
         for (SubHeaderSignature s : values())

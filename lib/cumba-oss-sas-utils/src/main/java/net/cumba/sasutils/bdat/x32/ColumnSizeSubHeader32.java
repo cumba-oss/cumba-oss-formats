@@ -16,6 +16,10 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The 32-bit layout of the column size subheader: the column count is a 4-byte integer followed by
+ * 4 bytes of padding.
+ */
 @SuppressWarnings("NullAway.Init")
 public class ColumnSizeSubHeader32 extends ColumnSizeSubHeader
 {

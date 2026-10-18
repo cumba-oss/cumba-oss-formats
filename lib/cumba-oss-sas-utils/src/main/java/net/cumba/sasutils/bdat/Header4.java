@@ -19,6 +19,11 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The fourth block of the SAS7BDAT file header, read after {@link Header3}: the SAS release, the
+ * SAS server type, the operating system version, vendor and name (fixed-width text) and one more
+ * timestamp. {@link ParserBdat} reads this block but does not store it on the dataset.
+ */
 @SuppressWarnings("NullAway.Init")
 @StructEntity(trimAndPad = true)
 public class Header4
@@ -130,6 +135,13 @@ public class Header4
     }
 
 
+    /**
+     * The timestamp at the end of this block as a date-time, converted like the creation time
+     * (seconds since 1960-01-01, fractional seconds floored). What SAS records there is not
+     * established by this reader.
+     *
+     * @return the timestamp
+     */
     public LocalDateTime getTimestamp()
     {
         return SasConstants.toDateTime(otherTimestamp);

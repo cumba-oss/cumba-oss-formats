@@ -48,6 +48,19 @@ public class ObservationIteratorBdat2 implements Iterator<byte[]>
 
     protected long parsedDeletedRowCount;
 
+    /**
+     * Creates an iterator over the raw rows of {@code dataset} and extracts the first page that has
+     * rows. The compression flag and algorithm are resolved once, here.
+     *
+     * @param dataset
+     *            the parsed dataset
+     * @param stream
+     *            the dataset's file content, used as is when it is a
+     *            {@link PositionAwareInputStream} and wrapped in one otherwise; the page producer
+     *            positions it as needed
+     * @throws IllegalStateException
+     *             if reading or decoding a page fails
+     */
     @SuppressWarnings("this-escape")
     public ObservationIteratorBdat2(DatasetBdat dataset, InputStream stream)
     {
@@ -122,6 +135,25 @@ public class ObservationIteratorBdat2 implements Iterator<byte[]>
     }
 
 
+    /**
+     * Reads one row and decompresses it if needed, resolving the compression flag and algorithm
+     * from {@code member} on this call. The overload
+     * {@link #readRowFromStream(DatasetBdat, InputStream, Integer, boolean, CompressionAlgorithm)}
+     * takes them pre-resolved, for callers that read many rows or read on worker threads.
+     *
+     * @param member
+     *            the dataset the row belongs to
+     * @param stream
+     *            the stream, positioned at the start of the row
+     * @param rowDataLength
+     *            the row's stored length in bytes; for a compressed row, its compressed length
+     * @return the row bytes, decompressed to the row length when the stored row is shorter
+     * @throws IOException
+     *             if the read fails, or the row is compressed and the algorithm is missing or
+     *             unsupported, or the compressed data cannot be decoded
+     * @throws IllegalArgumentException
+     *             if a row of an uncompressed dataset is shorter than the row length
+     */
     public static byte[] readRowFromStream(DatasetBdat member, InputStream stream,
             Integer rowDataLength)
         throws IOException

@@ -19,6 +19,12 @@ import org.slf4j.LoggerFactory;
 import org.thshsh.struct.ByteOrder;
 import org.thshsh.struct.Struct;
 
+/**
+ * Parses an XPT (SAS transport version 5, SAS technical note TS-140) file into a
+ * {@link LibraryXpt}: the library header, then for each member its header records and NAMESTR
+ * variable descriptors, recording the byte offset where the member's observations start. The file
+ * is read in 80-byte records. Only the standard 140-byte NAMESTR layout is accepted.
+ */
 public class ParserXpt implements Parser
 {
 
@@ -33,6 +39,21 @@ public class ParserXpt implements Parser
     }
 
 
+    /**
+     * Reads the metadata of an XPT file; observations are not decoded.
+     *
+     * @param file
+     *            the XPT file to read
+     * @param aParseAllTables
+     *            {@code true} to scan past each member's observation records for further members;
+     *            {@code false} to read the first member only
+     * @return the library with its members in file order
+     * @throws IOException
+     *             if the file cannot be read
+     * @throws IllegalStateException
+     *             if a member declares 136-byte NAMESTR records, or the observation header record
+     *             does not follow a member's NAMESTR records
+     */
     public LibraryXpt parseLibrary(File file, boolean aParseAllTables) throws IOException
     {
 
@@ -137,6 +158,16 @@ public class ParserXpt implements Parser
     }
 
 
+    /**
+     * Parses an XPT header timestamp of the form {@code ddMMMyy:HH:mm:ss} (English month
+     * abbreviation, any letter case) with the two-digit year window of
+     * {@link LibraryXpt#dateTimeFormat()}; a four-digit year is taken literally. Text that does not
+     * parse throws a {@code DateTimeParseException}.
+     *
+     * @param s
+     *            the timestamp text of a header field
+     * @return the date-time, without time zone
+     */
     public static LocalDateTime parseDateTime(String s)
     {
         return LocalDateTime.from(LibraryXpt.dateTimeFormat().parse(s));

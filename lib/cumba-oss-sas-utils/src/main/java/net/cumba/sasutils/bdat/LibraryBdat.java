@@ -37,6 +37,13 @@ public class LibraryBdat extends Library
 
     List<DatasetBdat> datasets = new ArrayList<>();
 
+    /**
+     * Creates an empty library rooted at {@code f}; {@link ParserBdat#parseLibrary(File)} adds the
+     * datasets.
+     *
+     * @param f
+     *            a directory of {@code .sas7bdat} files, or a single such file
+     */
     public LibraryBdat(File f)
     {
         super(f);

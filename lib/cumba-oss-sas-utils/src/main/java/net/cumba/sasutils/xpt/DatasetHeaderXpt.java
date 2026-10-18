@@ -204,24 +204,57 @@ public class DatasetHeaderXpt
     }
 
 
+    /**
+     * Returns the number of variables of this member, parsed from the count field of the
+     * {@code NAMESTR HEADER RECORD}; that many NAMESTR records follow it.
+     *
+     * @return the variable count
+     * @throws NumberFormatException
+     *             if the field is not a decimal integer
+     */
     public Integer getVariableCount()
     {
         return Integer.valueOf(variableCountString);
     }
 
 
+    /**
+     * Tells whether this member's NAMESTR (variable descriptor) records are 140 bytes long, the
+     * standard size, as declared in the {@code MEMBER HEADER RECORD}; the alternative is 136 bytes
+     * (VAX/VMS).
+     *
+     * @return {@code true} if the declared descriptor size is 140
+     * @throws NumberFormatException
+     *             if the size field is not a decimal integer
+     */
     public Boolean getDescriptor140()
     {
         return Integer.valueOf(variableDescriptorSize).equals(140);
     }
 
 
+    /**
+     * Returns the member's last-modification timestamp, parsed from the member header's
+     * {@code ddMMMyy:HH:mm:ss} field by {@link ParserXpt#parseDateTime(String)} (two-digit year
+     * windowed as {@link LibraryXpt#dateTimeFormat()} describes). Unparseable text throws a
+     * {@code DateTimeException}.
+     *
+     * @return the modification date-time, without time zone
+     */
     public LocalDateTime getModified()
     {
         return ParserXpt.parseDateTime(modifiedString);
     }
 
 
+    /**
+     * Returns the member's creation timestamp, parsed from the member header's
+     * {@code ddMMMyy:HH:mm:ss} field by {@link ParserXpt#parseDateTime(String)} (two-digit year
+     * windowed as {@link LibraryXpt#dateTimeFormat()} describes). Unparseable text throws a
+     * {@code DateTimeException}.
+     *
+     * @return the creation date-time, without time zone
+     */
     public LocalDateTime getCreated()
     {
         return ParserXpt.parseDateTime(createdString);

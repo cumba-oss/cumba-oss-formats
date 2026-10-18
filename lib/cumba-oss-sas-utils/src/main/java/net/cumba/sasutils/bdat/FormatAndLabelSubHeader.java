@@ -17,6 +17,14 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The SAS7BDAT column format and label subheader (signature
+ * {@link SubHeaderSignature#FORMAT_AND_LABEL}), one per column: the format and informat width and
+ * decimals fields, and references (text subheader index, offset, length) to the column's format
+ * name and label in the column text subheaders. The 64-bit layout has 8 more leading bytes
+ * ({@link net.cumba.sasutils.bdat.x64.FormatAndLabelSubHeader64}). The parser sets the owning
+ * dataset, through which {@link #getFormat()} and {@link #getLabel()} resolve the text.
+ */
 @SuppressWarnings("NullAway.Init")
 public class FormatAndLabelSubHeader extends SubHeader
 {
@@ -143,12 +151,24 @@ public class FormatAndLabelSubHeader extends SubHeader
     }
 
 
+    /**
+     * Resolves the format name this subheader refers to.
+     *
+     * @return the format name, right-trimmed, or {@code null} when the subheader stores none
+     *         (length 0) or the referenced text subheader does not exist
+     */
     public @Nullable String getFormat()
     {
         return dataset.getSubHeaderString(formatIndex, formatOffset, formatLength).orElse(null);
     }
 
 
+    /**
+     * Resolves the label this subheader refers to.
+     *
+     * @return the label, right-trimmed, or {@code null} when the subheader stores none (length 0)
+     *         or the referenced text subheader does not exist
+     */
     public @Nullable String getLabel()
     {
         return dataset.getSubHeaderString(labelIndex, labelOffset, labelLength).orElse(null);

@@ -14,6 +14,9 @@ import org.thshsh.struct.StructToken;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The 64-bit layout of the column format and label subheader: 8 bytes precede the common fields.
+ */
 @SuppressWarnings("NullAway.Init")
 public class FormatAndLabelSubHeader64 extends FormatAndLabelSubHeader
 {

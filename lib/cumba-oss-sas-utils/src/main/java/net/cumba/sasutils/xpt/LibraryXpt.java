@@ -27,6 +27,11 @@ import org.slf4j.LoggerFactory;
 
 // header is set via setHeader() and datasets is built lazily by getDatasets(); the constructor only
 // passes the file to super, so neither is initialised there — hence the Init suppression.
+/**
+ * A library read from an XPT (SAS transport version 5) file by {@link ParserXpt}: the library
+ * header and the datasets (members) the file holds, in file order. One transport file can hold
+ * several members.
+ */
 @SuppressWarnings("NullAway.Init")
 public class LibraryXpt extends net.cumba.sasutils.Library
 {
@@ -57,6 +62,13 @@ public class LibraryXpt extends net.cumba.sasutils.Library
 
     protected List<DatasetXpt> datasets;
 
+    /**
+     * Creates an empty library for {@code file}; {@link ParserXpt} then sets the header and adds
+     * the datasets.
+     *
+     * @param file
+     *            the XPT file the library is read from
+     */
     public LibraryXpt(File file)
     {
         super(file);

@@ -39,12 +39,26 @@ public class XptInputStream extends BufferedInputStream
 
     protected long mark;
 
+    /**
+     * Creates a stream over {@code in} with the standard 80-byte XPT record as page size.
+     *
+     * @param in
+     *            the stream to read; its current position counts as position 0
+     */
     public XptInputStream(InputStream in)
     {
         this(in, DEFAULT_PAGE_SIZE);
     }
 
 
+    /**
+     * Creates a stream over {@code in} with the given page size.
+     *
+     * @param in
+     *            the stream to read; its current position counts as position 0
+     * @param size
+     *            the page size in bytes, also used as the initial buffer size
+     */
     public XptInputStream(InputStream in, int size)
     {
         super(in, size);
@@ -58,6 +72,14 @@ public class XptInputStream extends BufferedInputStream
     }
 
 
+    /**
+     * Advances to the next page boundary unless the stream is already at one; same as
+     * {@code nextPage(false)}.
+     *
+     * @return {@code true} if any bytes were skipped
+     * @throws IOException
+     *             in case of any I/O error while skipping to the next page
+     */
     public boolean nextPage() throws IOException
     {
         return nextPage(false);
@@ -133,30 +155,65 @@ public class XptInputStream extends BufferedInputStream
     }
 
 
+    /**
+     * Returns the 0-based index of the page that holds the current position.
+     *
+     * @return the current position divided by the page size
+     */
     public synchronized long getPage()
     {
         return position / pageSize;
     }
 
 
+    /**
+     * Returns the position at which the current page starts.
+     *
+     * @return the byte position of the current page's first byte
+     */
     public synchronized long getPageStart()
     {
         return position - position % pageSize;
     }
 
 
+    /**
+     * Returns the offset of the current position within its page.
+     *
+     * @return the offset in bytes, {@code 0} at a page boundary
+     */
     public synchronized long getPagePosition()
     {
         return position % pageSize;
     }
 
 
+    /**
+     * Tells whether the next bytes are an XPT header record tag, without consuming them; same as
+     * {@code isHeader(null)}.
+     *
+     * @return {@code true} if the next bytes are {@link XptConstants#HEADER_TAG}
+     * @throws IOException
+     *             if reading or resetting the stream fails
+     */
     public boolean isHeader() throws IOException
     {
         return isHeader(null);
     }
 
 
+    /**
+     * Tells whether the next bytes are {@link XptConstants#HEADER_TAG} followed by {@code type},
+     * without consuming them: the position is restored by mark/reset, with the page size as the
+     * mark limit.
+     *
+     * @param type
+     *            the text expected right after the tag, or {@code null} to check the tag alone
+     * @return {@code true} if the bytes match; {@code false} if they differ or the stream ends
+     *         first
+     * @throws IOException
+     *             if reading or resetting the stream fails
+     */
     public boolean isHeader(@Nullable String type) throws IOException
     {
         mark(pageSize);

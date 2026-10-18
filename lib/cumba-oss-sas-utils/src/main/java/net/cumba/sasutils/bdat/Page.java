@@ -18,6 +18,14 @@ import org.jspecify.annotations.Nullable;
 // (setHeader,
 // setSubHeaderPointers, the buffer load), so the constructor does not initialise them -- hence the
 // Init suppression.
+/**
+ * One page of a SAS7BDAT file: its page header, its subheader pointers (loaded for metadata and
+ * mixed pages), an in-memory copy of its bytes and, for the page types that can hold deleted rows,
+ * the deleted-row markers. {@link ParserBdat} creates the metadata pages; the observation readers
+ * create the later pages as they read them.
+ * <p>
+ * The page buffer has a single read position, so a page must not be used by two threads at once.
+ */
 @SuppressWarnings("NullAway.Init")
 public class Page
 {
@@ -38,6 +46,13 @@ public class Page
      */
     private @Nullable String deletedMarkers;
 
+    /**
+     * Creates an empty page of {@code dataset}; the reader sets its header, buffer and start offset
+     * afterwards.
+     *
+     * @param dataset
+     *            the dataset the page belongs to
+     */
     public Page(DatasetBdat dataset)
     {
         this.dataset = dataset;
@@ -56,18 +71,34 @@ public class Page
     }
 
 
+    /**
+     * The page type decoded from the page header.
+     *
+     * @return the page type, or {@code null} when the stored type id is not a known one
+     */
     public @Nullable PageType getPageType()
     {
         return header.getPageType();
     }
 
 
+    /**
+     * The block count from the page header: the rows in the page's data area plus, on a page that
+     * has them, its subheaders.
+     *
+     * @return the block count
+     */
     public long getBlockCount()
     {
         return header.blockCount;
     }
 
 
+    /**
+     * The number of entries in this page's subheader pointer table, from the page header.
+     *
+     * @return the subheader count
+     */
     public int getSubHeaderCount()
     {
         return header.subHeaderCount;
@@ -90,6 +121,12 @@ public class Page
     }
 
 
+    /**
+     * Streams the loaded subheader pointers whose signature is {@link SubHeaderSignature#DATA},
+     * i.e. the rows a compressed file stores as subheaders, in pointer order.
+     *
+     * @return the data subheader pointers
+     */
     public Stream<SubHeaderPointer> getDataSubHeaderPointers()
     {
         return getSubHeaderPointers().stream()
@@ -123,12 +160,25 @@ public class Page
     }
 
 
+    /**
+     * The number of row slots on this page: {@link #getBlockObservationCount()} plus
+     * {@link #getHeaderObservationCount()}. Deleted block rows are included.
+     *
+     * @return the row count of this page
+     */
     public Long getTotalObservationCount()
     {
         return getBlockObservationCount() + getHeaderObservationCount();
     }
 
 
+    /**
+     * The number of rows in this page's data area, deleted rows included: on a mixed page the row
+     * size subheader's mixed-page row count, capped at the dataset's row count; on a data page the
+     * block count; 0 on any other page and on a page of unknown type.
+     *
+     * @return the block row count
+     */
     public Long getBlockObservationCount()
     {
 
@@ -150,6 +200,11 @@ public class Page
     }
 
 
+    /**
+     * The number of rows this page stores as data subheaders (compressed files).
+     *
+     * @return the count of loaded data subheader pointers
+     */
     public Integer getHeaderObservationCount()
     {
         return (int) getDataSubHeaderPointers().count();

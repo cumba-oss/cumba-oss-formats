@@ -9,6 +9,11 @@
  */
 package net.cumba.sasutils;
 
+/**
+ * Justification of a formatted value within its display width. The constant order (LEFT = 0, RIGHT
+ * = 1) matches the XPT NAMESTR {@code nfj} code, but no reader in this module maps that field to
+ * this enum.
+ */
 public enum Justify
 {
     LEFT, RIGHT;

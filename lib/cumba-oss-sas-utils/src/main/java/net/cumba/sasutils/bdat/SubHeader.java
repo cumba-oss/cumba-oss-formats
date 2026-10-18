@@ -11,6 +11,11 @@ package net.cumba.sasutils.bdat;
 
 // pointer and dataset are wired up by the parser via setPointer()/setDataset() after construction,
 // so the constructor does not initialise them — hence the Init suppression.
+/**
+ * Base class of the decoded SAS7BDAT subheaders. It links a subheader to the pointer that located
+ * it on its page and to the dataset it belongs to, through which subheaders resolve text
+ * references; the parser sets these links after decoding, where they are needed.
+ */
 @SuppressWarnings("NullAway.Init")
 public class SubHeader
 {

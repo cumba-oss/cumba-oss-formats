@@ -17,6 +17,13 @@ import org.thshsh.struct.StructToken;
 // length is a @StructToken field set by the deserialiser; string is set via setString()/the
 // (String) constructor after the no-arg constructor; neither is initialised in the default
 // constructor — hence the Init suppression.
+/**
+ * A SAS7BDAT column text subheader (signature {@link SubHeaderSignature#STRING}): a block of text
+ * that column names, labels and formats and the dataset-level strings (label, creator, compression
+ * method) refer to by text subheader index, offset and length. The parser reads the length field
+ * through {@link #STRUCT} and stores the text that follows it, decoded as US-ASCII, in
+ * {@link #string}.
+ */
 @SuppressWarnings("NullAway.Init")
 public class TextSubHeader extends SubHeader
 {
@@ -35,6 +42,12 @@ public class TextSubHeader extends SubHeader
     // embedded in the string and must be extracted using indexes carried by
     // the RowSizeSubheader rather than being represented as separate fields.
 
+    /**
+     * The stored length field minus 12, which the code takes to be the subheader's header size. The
+     * parser does not use this value; it sizes the text from the subheader pointer's length.
+     *
+     * @return the length field minus 12
+     */
     public Integer getStringLength()
     {
         // String length is the overall subheader length minus the 12-byte header.
@@ -54,12 +67,22 @@ public class TextSubHeader extends SubHeader
     }
 
 
+    /**
+     * Creates an empty subheader for the struct deserialiser, which fills {@link #length}; the text
+     * is set afterwards.
+     */
     public TextSubHeader()
     {
         // for the struct unpacker (STRUCT): it fills the fields from the stream
     }
 
 
+    /**
+     * Creates a subheader holding {@code string} as its text, with no length field.
+     *
+     * @param string
+     *            the text, as it follows the length field in the file
+     */
     public TextSubHeader(String string)
     {
         super();
@@ -90,6 +113,18 @@ public class TextSubHeader extends SubHeader
     }
 
 
+    /**
+     * Returns a slice of the text, untrimmed.
+     *
+     * @param start
+     *            the offset as stored in the file, counted from the end of the subheader's
+     *            signature, so it includes the 2-byte length field that precedes the text
+     * @param length
+     *            the slice length
+     * @return the slice
+     * @throws StringIndexOutOfBoundsException
+     *             if the slice lies outside the text
+     */
     public String getSubString(int start, int length)
     {
         start = start - STRUCT.byteCount();

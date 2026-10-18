@@ -38,6 +38,12 @@ import org.slf4j.LoggerFactory;
 import org.thshsh.struct.Struct;
 import org.thshsh.struct.TokenType;
 
+/**
+ * Reads the metadata of SAS7BDAT files. Parsing a dataset reads the four file header blocks and
+ * then the pages up to the first one that carries observations, decoding the metadata subheaders on
+ * them; the rows themselves are read later by the observation readers. The parser holds no state,
+ * so one instance can be shared.
+ */
 public class ParserBdat implements Parser
 {
 
@@ -79,6 +85,18 @@ public class ParserBdat implements Parser
     }
 
 
+    /**
+     * Parses one SAS7BDAT file into a dataset with a new library rooted at the file. The dataset is
+     * not added to that library's dataset list. The file is opened and closed by this call.
+     *
+     * @param file
+     *            the SAS7BDAT file
+     * @return the parsed dataset
+     * @throws IOException
+     *             if the file cannot be read
+     * @throws IllegalArgumentException
+     *             if the column size and row size subheaders disagree on the column count
+     */
     public DatasetBdat parseDataset(File file) throws IOException
     {
         LibraryBdat lib = new LibraryBdat(file);
@@ -89,6 +107,20 @@ public class ParserBdat implements Parser
     }
 
 
+    /**
+     * Parses one SAS7BDAT file as a dataset of {@code lib}. The dataset is not added to {@code
+     * lib}'s dataset list. The file is opened and closed by this call.
+     *
+     * @param lib
+     *            the library the dataset belongs to
+     * @param file
+     *            the SAS7BDAT file
+     * @return the parsed dataset
+     * @throws IOException
+     *             if the file cannot be read
+     * @throws IllegalArgumentException
+     *             if the column size and row size subheaders disagree on the column count
+     */
     public DatasetBdat parseDataset(LibraryBdat lib, File file) throws IOException
     {
         try (InputStream in = new FileInputStream(file))
@@ -98,18 +130,63 @@ public class ParserBdat implements Parser
     }
 
 
+    /**
+     * Parses a SAS7BDAT dataset from a stream, with no library and no file. See
+     * {@link #parseDataset(LibraryBdat, File, InputStream)} for how the stream is read and closed.
+     *
+     * @param aStream
+     *            the file content, positioned at its first byte
+     * @return the parsed dataset
+     * @throws IOException
+     *             if the stream cannot be read
+     * @throws IllegalArgumentException
+     *             if the column size and row size subheaders disagree on the column count
+     */
     public DatasetBdat parseDataset(InputStream aStream) throws IOException
     {
         return parseDataset(null, null, aStream);
     }
 
 
+    /**
+     * Parses a SAS7BDAT dataset of {@code lib} from a stream, with no file. See
+     * {@link #parseDataset(LibraryBdat, File, InputStream)} for how the stream is read and closed.
+     *
+     * @param lib
+     *            the library the dataset belongs to
+     * @param aStream
+     *            the file content, positioned at its first byte
+     * @return the parsed dataset
+     * @throws IOException
+     *             if the stream cannot be read
+     * @throws IllegalArgumentException
+     *             if the column size and row size subheaders disagree on the column count
+     */
     public DatasetBdat parseDataset(LibraryBdat lib, InputStream aStream) throws IOException
     {
         return parseDataset(lib, null, aStream);
     }
 
 
+    /**
+     * Parses a SAS7BDAT dataset from a stream. Positions are counted from the stream's current
+     * position, which must be the first byte of the file. A {@link PositionAwareInputStream} is
+     * used as is and left open; any other stream is wrapped in one and closed when this method
+     * returns.
+     *
+     * @param lib
+     *            the library the dataset belongs to, or {@code null}; the dataset is not added to
+     *            its dataset list
+     * @param file
+     *            the file the stream reads, or {@code null}
+     * @param aStream
+     *            the file content
+     * @return the parsed dataset
+     * @throws IOException
+     *             if the stream cannot be read
+     * @throws IllegalArgumentException
+     *             if the column size and row size subheaders disagree on the column count
+     */
     public DatasetBdat parseDataset(@Nullable LibraryBdat lib, @Nullable File file,
             InputStream aStream)
         throws IOException

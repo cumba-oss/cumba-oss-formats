@@ -9,6 +9,10 @@
  */
 package net.cumba.sasutils.bdat;
 
+/**
+ * The operating system family that wrote a SAS7BDAT file, as the platform byte of the file header
+ * gives it (see {@link DatasetBdat#getPlatform()}).
+ */
 public enum Platform
 {
     UNKNOWN, UNIX, WINDOWS;

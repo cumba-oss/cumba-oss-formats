@@ -16,6 +16,11 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The second block of the SAS7BDAT file header, read right after {@link Header1}: the platform byte
+ * ({@code '1'} UNIX, {@code '2'} Windows), the encoding field, the {@code SAS FILE} marker
+ * (validated), the 64-byte dataset name and the 8-byte file type.
+ */
 @SuppressWarnings("NullAway.Init")
 @StructEntity(trimAndPad = true)
 public class Header2

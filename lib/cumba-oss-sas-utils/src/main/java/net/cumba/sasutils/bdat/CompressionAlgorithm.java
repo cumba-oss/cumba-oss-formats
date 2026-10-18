@@ -9,6 +9,12 @@
  */
 package net.cumba.sasutils.bdat;
 
+/**
+ * The row compression methods a SAS7BDAT file can name in its compression-method text; each
+ * constant's name is the literal string stored in the file. {@code SASYZCRL} is run-length
+ * encoding, decoded by {@link RleCompressor}; {@code SASYZCR2} is Ross Data Compression, decoded by
+ * {@link RdcCompressor}.
+ */
 public enum CompressionAlgorithm
 {
 

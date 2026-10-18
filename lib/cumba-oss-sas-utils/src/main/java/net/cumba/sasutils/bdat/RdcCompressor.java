@@ -9,6 +9,12 @@
  */
 package net.cumba.sasutils.bdat;
 
+/**
+ * Decompresses rows compressed with Ross Data Compression (RDC), the method SAS names {@code
+ * SASYZCR2}: an LZ77-style coder driven by 16-bit control words, with short and long byte runs and
+ * back-references. Stateless. Malformed input can fail with an unchecked
+ * {@link ArrayIndexOutOfBoundsException}.
+ */
 public class RdcCompressor implements Compressor
 {
 

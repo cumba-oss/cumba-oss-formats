@@ -14,6 +14,9 @@ import org.thshsh.struct.StructToken;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The 32-bit layout of the third file header block: the page count is a 4-byte integer.
+ */
 @SuppressWarnings("NullAway.Init")
 public class Header332 extends Header3
 {

@@ -19,6 +19,12 @@ import org.thshsh.struct.TokenType;
 
 // remainingLength is a @StructToken populated by the deserialiser; columnAttributes is built
 // lazily; neither is initialised in the constructor — hence the Init suppression.
+/**
+ * The SAS7BDAT column attributes subheader (signature
+ * {@link SubHeaderSignature#COLUMN_ATTRIBUTES}): a short header, read through {@link #STRUCT},
+ * followed by one {@link ColumnAttributes} entry per column, which the parser appends to
+ * {@link #getColumnAttributes()}.
+ */
 @SuppressWarnings("NullAway.Init")
 public class ColumnAttributesSubHeader extends SubHeader
 {
@@ -53,6 +59,14 @@ public class ColumnAttributesSubHeader extends SubHeader
     }
 
 
+    /**
+     * The number of {@link ColumnAttributes} entries in this subheader, derived from the subheader
+     * pointer's length: the pointer length minus this header, the signature and a further 12 bytes
+     * (64-bit) or 8 bytes (32-bit), divided by the layout's entry size (16 or 12 bytes). Needs the
+     * pointer and the dataset to have been set ({@code setPointer}, {@code setDataset}).
+     *
+     * @return the entry count
+     */
     @SuppressWarnings("PMD.UselessParentheses")
     public int getNumColumnAttributes()
     {

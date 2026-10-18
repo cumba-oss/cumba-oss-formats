@@ -9,6 +9,11 @@
  */
 package net.cumba.sasutils.xpt;
 
+/**
+ * Fixed strings of the XPT (SAS transport version 5) record layout shared by the header structs:
+ * the 20-character tag every header record starts with, and blank fillers of the widths the header
+ * records use.
+ */
 public final class XptConstants
 {
 

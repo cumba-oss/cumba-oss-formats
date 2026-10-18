@@ -119,6 +119,11 @@ public class DsjTable
     }
 
 
+    /**
+     * Returns the number of columns (variables) of this table. Not serialised to JSON.
+     *
+     * @return the length of the column array, {@code 0} or more.
+     */
     @JsonIgnore
     public int getColumnCount()
     {
@@ -126,6 +131,16 @@ public class DsjTable
     }
 
 
+    /**
+     * Returns the column at the given position without copying the column array. Not serialised to
+     * JSON.
+     *
+     * @param aIndex
+     *            the 0-based column position; equals that column's {@code index}.
+     * @return the column at {@code aIndex}.
+     * @throws ArrayIndexOutOfBoundsException
+     *             if {@code aIndex} is negative or not less than {@link #getColumnCount()}.
+     */
     @JsonIgnore
     public DsjTableColumn getColumn(int aIndex)
     {
@@ -133,12 +148,24 @@ public class DsjTable
     }
 
 
+    /**
+     * Streams the columns in position order without copying the column array. Not serialised to
+     * JSON.
+     *
+     * @return a sequential stream over the columns, first column first.
+     */
     @JsonIgnore
     public Stream<DsjTableColumn> getColumnsStream()
     {
         return Arrays.stream(columns);
     }
 
+    /**
+     * Lombok-generated builder for {@link DsjTable}, extended with timestamp setters that format
+     * {@link LocalDateTime} / {@link Instant} values in the Dataset-JSON form
+     * {@code yyyy-MM-dd'T'HH:mm:ss}, and with column methods that validate the column positions.
+     * {@code build()} fails if no columns are set, since {@code columns} is {@code @NonNull}.
+     */
     public static class DsjTableBuilder
     {
 
@@ -243,6 +270,13 @@ public class DsjTable
         // @NonNull model field, but a builder legitimately holds null before
         // build(); clearing it to null is the documented @Builder-customization
         // interaction. addColumns()/columns() guard on `columns == null`.
+        /**
+         * Removes every column set so far. A {@code build()} without a later
+         * {@link #columns(DsjTableColumn...)} or {@link #addColumns(DsjTableColumn...)} then fails,
+         * because the table's columns are mandatory.
+         *
+         * @return this builder.
+         */
         @SuppressWarnings("NullAway")
         public DsjTableBuilder clearColumns()
         {
@@ -251,6 +285,18 @@ public class DsjTable
         }
 
 
+        /**
+         * Appends columns after the ones already set. The combined array is validated as by
+         * {@link #columns(DsjTableColumn...)}, so each appended column's index must continue the
+         * existing positions ({@code 0}-based, no gaps).
+         *
+         * @param aColumns
+         *            the columns to append; {@code null} or empty leaves the builder unchanged.
+         * @return this builder.
+         * @throws IllegalArgumentException
+         *             if a column is {@code null} or its index does not equal its position in the
+         *             combined array.
+         */
         public DsjTableBuilder addColumns(DsjTableColumn... aColumns)
         {
             if (isEmptyOrNull(aColumns))
@@ -271,6 +317,17 @@ public class DsjTable
         }
 
 
+        /**
+         * Appends columns after the ones already set; see {@link #addColumns(DsjTableColumn...)}.
+         *
+         * @param aColumns
+         *            the columns to append, in order; {@code null} or empty leaves the builder
+         *            unchanged.
+         * @return this builder.
+         * @throws IllegalArgumentException
+         *             if a column is {@code null} or its index does not equal its position in the
+         *             combined array.
+         */
         public DsjTableBuilder addColumns(List<DsjTableColumn> aColumns)
         {
             if (isEmptyOrNull(aColumns))
@@ -282,6 +339,17 @@ public class DsjTable
         }
 
 
+        /**
+         * Replaces the columns with a copy of the given array. Each column's {@code index} must
+         * equal its 0-based position in the array.
+         *
+         * @param aColumns
+         *            the columns in position order; {@code null} or empty clears the columns as
+         *            {@link #clearColumns()} does.
+         * @return this builder.
+         * @throws IllegalArgumentException
+         *             if an element is {@code null} or its index does not equal its position.
+         */
         public DsjTableBuilder columns(DsjTableColumn... aColumns)
         {
             if (isEmptyOrNull(aColumns))
@@ -308,6 +376,16 @@ public class DsjTable
         }
 
 
+        /**
+         * Replaces the columns with the given list; see {@link #columns(DsjTableColumn...)}.
+         *
+         * @param aColumns
+         *            the columns in position order; {@code null} or empty clears the columns as
+         *            {@link #clearColumns()} does.
+         * @return this builder.
+         * @throws IllegalArgumentException
+         *             if an element is {@code null} or its index does not equal its position.
+         */
         public DsjTableBuilder columns(List<DsjTableColumn> aColumns)
         {
             if (isEmptyOrNull(aColumns))

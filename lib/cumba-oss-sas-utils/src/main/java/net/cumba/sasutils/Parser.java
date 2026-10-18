@@ -12,9 +12,25 @@ package net.cumba.sasutils;
 import java.io.File;
 import java.io.IOException;
 
+/**
+ * Reads the metadata of a SAS file into a {@link Library}; there is one implementation per file
+ * format (XPT, SAS7BDAT).
+ */
 public interface Parser
 {
 
+    /**
+     * Reads the metadata of {@code file} - its header, datasets and variables - into a library. The
+     * observations are not loaded; they are streamed on demand through
+     * {@link Dataset#streamObservations()}.
+     *
+     * @param file
+     *            the SAS file to read (the SAS7BDAT implementation also accepts a directory of
+     *            {@code .sas7bdat} files)
+     * @return the library holding the datasets found
+     * @throws IOException
+     *             if the file cannot be read
+     */
     Library parseLibrary(File file) throws IOException;
 
 }

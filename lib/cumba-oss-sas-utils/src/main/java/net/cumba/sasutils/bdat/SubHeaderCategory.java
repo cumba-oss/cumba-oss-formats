@@ -11,6 +11,13 @@ package net.cumba.sasutils.bdat;
 
 import org.jspecify.annotations.Nullable;
 
+/**
+ * The category byte of a SAS7BDAT subheader pointer: {@code A} (0) for the row size, column size,
+ * subheader count and format and label subheaders of an uncompressed file; {@code B} (1) for the
+ * column text, names, attributes and list subheaders, and for every subheader of a compressed file,
+ * rows included. The parser recognises the row subheaders of a compressed file by category {@code
+ * B} and an unknown signature.
+ */
 public enum SubHeaderCategory
 {
 
@@ -27,6 +34,13 @@ public enum SubHeaderCategory
     }
 
 
+    /**
+     * Looks up the constant for a stored category byte.
+     *
+     * @param id
+     *            the category byte from the subheader pointer; must not be {@code null}
+     * @return the matching constant, or {@code null} for an unknown category
+     */
     public static @Nullable SubHeaderCategory fromId(Integer id)
     {
         for (SubHeaderCategory s : values())

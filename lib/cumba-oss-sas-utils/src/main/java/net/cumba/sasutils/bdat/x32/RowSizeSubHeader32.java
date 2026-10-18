@@ -17,6 +17,9 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The 32-bit layout of the row size subheader: the counts and sizes are 4-byte integers.
+ */
 @SuppressWarnings("NullAway.Init")
 public class RowSizeSubHeader32 extends RowSizeSubHeader
 {

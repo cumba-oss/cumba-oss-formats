@@ -11,6 +11,9 @@ package net.cumba.sasutils.bdat.x32;
 
 import net.cumba.sasutils.bdat.FormatAndLabelSubHeader;
 
+/**
+ * The 32-bit layout of the column format and label subheader; it adds nothing to the common layout.
+ */
 public class FormatAndLabelSubHeader32 extends FormatAndLabelSubHeader
 {
 

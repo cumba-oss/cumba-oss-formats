@@ -24,6 +24,16 @@ public class Informat
 
     protected Integer decimals;
 
+    /**
+     * Creates an informat description.
+     *
+     * @param name
+     *            the informat name
+     * @param length
+     *            the informat width
+     * @param decimals
+     *            the number of decimal places
+     */
     public Informat(String name, Integer length, Integer decimals)
     {
         super();

@@ -11,6 +11,10 @@ package net.cumba.sasutils.xpt;
 
 import org.thshsh.struct.StructEntity;
 
+/**
+ * The standard 140-byte NAMESTR record layout of an XPT member, the only one {@link ParserXpt}
+ * accepts; the fields are those declared in {@link VariableXpt}.
+ */
 @StructEntity(trimAndPad = true, charset = LibraryXpt.METADATA_CHARSET_NAME)
 public class VariableXpt140 extends VariableXpt
 {

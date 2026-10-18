@@ -15,6 +15,10 @@ import org.thshsh.struct.TokenType;
 
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction —
 // hence the Init suppression.
+/**
+ * The 64-bit layout of a subheader pointer, 24 bytes: the 8-byte page offset and length, the
+ * compression and category bytes, and 6 bytes of padding.
+ */
 @SuppressWarnings("NullAway.Init")
 public class SubHeaderPointer64 extends SubHeaderPointer
 {
