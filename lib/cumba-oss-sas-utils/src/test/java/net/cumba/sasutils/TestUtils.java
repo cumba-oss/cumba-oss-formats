@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.mutable.MutableLong;
 import org.junit.jupiter.api.Assertions;
@@ -222,31 +223,37 @@ public abstract class TestUtils
 
             LOGGER.info("iterating observations");
 
-            dataset.streamObservations(file).forEach(obs ->
+            // The stream owns the file handle (its onClose closes it): close it, or the fixture
+            // stays open - and locked on Windows - until the JVM exits.
+            try (Stream<Observation> observations = dataset.streamObservations(file))
             {
-                List<Object> vals = new ArrayList<>(obs.getValues().values());
+                observations.forEach(obs ->
+                {
+                    List<Object> vals = new ArrayList<>(obs.getValues().values());
 
-                if (expectedColumns != null)
-                {
-                    Assertions.assertEquals(expectedColumns, vals.size(),
-                            "Expected " + expectedColumns + " columns but only found " + vals.size()
-                                    + " at row " + rows.longValue());
-                }
-                for (int i = 0; i < vals.size(); i++)
-                {
-                    Object val = vals.get(i);
-                    if (val instanceof Double d)
+                    if (expectedColumns != null)
                     {
-                        String s = d.isNaN() ? "NaN"
-                                : new BigDecimal(d.toString()).stripTrailingZeros().toPlainString();
-                        vals.set(i, s);
+                        Assertions.assertEquals(expectedColumns, vals.size(),
+                                "Expected " + expectedColumns + " columns but only found "
+                                        + vals.size() + " at row " + rows.longValue());
                     }
-                }
+                    for (int i = 0; i < vals.size(); i++)
+                    {
+                        Object val = vals.get(i);
+                        if (val instanceof Double d)
+                        {
+                            String s = d.isNaN() ? "NaN"
+                                    : new BigDecimal(d.toString()).stripTrailingZeros()
+                                            .toPlainString();
+                            vals.set(i, s);
+                        }
+                    }
 
-                pw.println(vals.stream().map(v -> v == null ? "" : v.toString())
-                        .collect(Collectors.joining(";")));
-                rows.increment();
-            });
+                    pw.println(vals.stream().map(v -> v == null ? "" : v.toString())
+                            .collect(Collectors.joining(";")));
+                    rows.increment();
+                });
+            }
         }
 
         if (expectedRows != null)

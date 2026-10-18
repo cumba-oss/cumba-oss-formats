@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import java.io.File;
+import java.io.IOException;
+import net.cumba.sasutils.bdat.DatasetBdat;
+import net.cumba.sasutils.bdat.ParserBdat;
 import net.cumba.sasutils.bdat.Platform;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,13 +42,19 @@ class PlatformJustifyEnumTest
 
 
     @Test
-    void platform_ordinalUsedByDatasetBdatLookup()
+    void platformIsReadFromTheHeaderPlatformByte() throws IOException
     {
-        // DatasetBdat.getPlatform() indexes Platform.values() by the parsed header2.platform
-        // numeric. Verify the documented index→constant mapping does not drift.
-        assertSame(Platform.UNKNOWN, Platform.values()[0]);
-        assertSame(Platform.UNIX, Platform.values()[1]);
-        assertSame(Platform.WINDOWS, Platform.values()[2]);
+        // DatasetBdat.getPlatform() maps the header's platform character ('1' UNIX, '2' Windows);
+        // the two fixtures are a Windows-written and a UNIX-written SAS file.
+        assertSame(Platform.WINDOWS, parse("numeric1_15x4733.sas7bdat").getPlatform());
+        assertSame(Platform.UNIX, parse("64_numeric4_11x729.sas7bdat").getPlatform());
+    }
+
+
+    private static DatasetBdat parse(String aName) throws IOException
+    {
+        return new ParserBdat().parseDataset(new File(System.getProperty("projectBasedir"),
+                "src/test/resources/net/cumba/sasutils/bdat/" + aName));
     }
 
 

@@ -35,8 +35,8 @@ public class PageHeader32 extends PageHeader
     public byte[] deletedPointer;
 
     /**
-     * The deleted pointer is a 4-byte int at page offset 12, which falls at index 8 within the
-     * unknown bytes (page offset 12 - pageSequence 4 bytes = 8).
+     * The deleted pointer is the 4-byte int at page offset 12 (after the 4-byte page sequence and
+     * the 8 bytes of {@link #unknown}), read from its own field {@link #deletedPointer}.
      */
     @Override
     public long getDeletedPointer(ByteOrder byteOrder)

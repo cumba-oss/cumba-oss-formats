@@ -183,7 +183,10 @@ public class ObservationIteratorBdat2 implements Iterator<byte[]>
      *            the compression algorithm (only consulted when {@code aCompressed}).
      * @return the decompressed row bytes ({@code member.getRowLength()} long).
      * @throws IOException
-     *             on read failure.
+     *             if the read fails, or the row is compressed and the algorithm is missing or the
+     *             compressed data cannot be decoded.
+     * @throws IllegalArgumentException
+     *             if a row of an uncompressed dataset is shorter than the row length.
      */
     public static byte[] readRowFromStream(DatasetBdat member, InputStream stream,
             Integer rowDataLength, boolean aCompressed, @Nullable CompressionAlgorithm aAlgorithm)
