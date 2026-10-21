@@ -72,11 +72,19 @@ public class ObservationIteratorXpt implements Iterator<Observation>
      * @param in
      *            a stream over the whole XPT file, positioned at its first byte; the iterator skips
      *            to the member's observation start byte
+     * @throws IllegalStateException
+     *             if the member has a {@link DatasetXpt#getDefect() defect} (the cause is the
+     *             {@link XptFormatException})
      * @throws IllegalArgumentException
      *             wrapping the {@link IOException} if skipping to the observation start fails
      */
     public ObservationIteratorXpt(DatasetXpt m, InputStream in)
     {
+        XptFormatException defect = m.getDefect();
+        if (defect != null)
+        {
+            throw new IllegalStateException(DatasetXpt.opening(defect));
+        }
 
         this.member = m;
 

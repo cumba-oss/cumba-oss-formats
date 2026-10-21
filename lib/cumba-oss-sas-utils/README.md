@@ -96,13 +96,20 @@ None — this module registers no SPI supplier.
   (`bdat.x32` / `bdat.x64`) behind a common abstraction.
 - **Malformed XPT is an I/O error.** Every way the XPT reader detects a
   malformed or truncated file is an `IOException`: an `XptFormatException`
-  (a header record off its layout, an undecodable header field or timestamp,
-  an impossible NAMESTR type or length, a missing OBS header, a file ending
-  inside an observation), or an `EOFException` when the file ends inside a
-  header record. `ParserXpt.parseLibrary` decodes every header field the model
-  exposes, so a library it returns never fails later on its own metadata. The
-  observation iterator wraps the `IOException` in an `IllegalStateException`
-  (the `Iterator` contract); unwrap its cause.
+  (a header record off its layout, a NAMESTR size or variable count that is
+  not a number, a NAMESTR size other than 140, a missing OBS header, an
+  impossible NAMESTR type or length, two variables of one name compared
+  case-insensitively as SAS does, a file ending inside an observation), or an
+  `EOFException` when the file ends inside a header record. Damage to the file
+  layout fails `parseLibrary`, because nothing after it can be located. A
+  NAMESTR defect (an impossible type or length, a repeated name) concerns its
+  member only: `parseLibrary` lists that member with its defect
+  (`DatasetXpt.getDefect()`), the other members still read, and opening that
+  member fails (`DatasetXpt.requireReadable()`, its observation stream and its
+  iterator). A member without a defect never fails later on its own metadata.
+  A header timestamp that does not parse is absent (`null`), not a failure.
+  The observation iterator wraps the `IOException` in an
+  `IllegalStateException` (the `Iterator` contract); unwrap its cause.
 - This module knows nothing about `IDataTable`; the adapter to the
   data-table SPI is `cumba-oss-datatable-provider-sas`, in the
   `cumba-oss-datatable` repository.

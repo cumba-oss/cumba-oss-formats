@@ -9,6 +9,7 @@
  */
 package net.cumba.sasutils.xpt;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,11 @@ import org.jspecify.annotations.Nullable;
  * variables described by its NAMESTR records, and the byte offset at which its observation records
  * start. Observations are read on demand by {@link ObservationIteratorXpt}. The format records no
  * row count, so {@link #getRowCount()} always returns {@code null}.
+ * <p>
+ * A member whose NAMESTR records describe a variable no reader can use, or two variables of one
+ * name, carries that {@link #getDefect() defect}: it is listed with the variables as recorded, and
+ * opening it fails ({@link #requireReadable()}, and every observation stream or iterator of it).
+ * The other members of the file are not affected.
  */
 @SuppressWarnings("NullAway.Init")
 public class DatasetXpt extends Dataset
@@ -39,6 +45,9 @@ public class DatasetXpt extends Dataset
     protected List<VariableXpt> variables;
 
     protected long observationStartByte;
+
+    /** The first defect of the member's NAMESTR records, recorded by {@link ParserXpt}. */
+    protected @Nullable XptFormatException defect;
 
     /**
      * Creates a member of {@code lib} described by {@code header}; {@link ParserXpt} then adds the
@@ -136,6 +145,73 @@ public class DatasetXpt extends Dataset
     public void setObservationStartByte(long observationStartByte)
     {
         this.observationStartByte = observationStartByte;
+    }
+
+
+    /**
+     * Returns the defect that makes this member unreadable, as {@link ParserXpt} found it in the
+     * member's NAMESTR records.
+     *
+     * @return the defect, or {@code null} if the member can be read
+     */
+    public @Nullable XptFormatException getDefect()
+    {
+        return defect;
+    }
+
+
+    /**
+     * Fails if this member cannot be read; call it before using the member's variables or
+     * observations.
+     *
+     * @throws XptFormatException
+     *             the member's {@link #getDefect() defect} (a new exception, with the defect as its
+     *             cause and its message)
+     */
+    public void requireReadable() throws XptFormatException
+    {
+        XptFormatException found = defect;
+        if (found != null)
+        {
+            throw opening(found);
+        }
+    }
+
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A member with a {@link #getDefect() defect} is not streamed: {@code is} is closed and an
+     * {@link IllegalStateException} is thrown whose cause is the {@link XptFormatException}.
+     */
+    @Override
+    public Stream<Observation> streamObservations(RandomAccessFileInputStream is)
+    {
+        XptFormatException found = defect;
+        if (found != null)
+        {
+            IllegalStateException refusal = new IllegalStateException(opening(found));
+            try
+            {
+                is.close();
+            }
+            catch (IOException e)
+            {
+                refusal.addSuppressed(e);
+            }
+            throw refusal;
+        }
+        return super.streamObservations(is);
+    }
+
+
+    /**
+     * The failure of an attempt to open a member with {@code aDefect}: a new exception, so its
+     * stack names the attempt, with the parser's defect as its cause and its message.
+     */
+    static XptFormatException opening(XptFormatException aDefect)
+    {
+        return new XptFormatException(String.valueOf(aDefect.getMessage()), aDefect);
     }
 
 

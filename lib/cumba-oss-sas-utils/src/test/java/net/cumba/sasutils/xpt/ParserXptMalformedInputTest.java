@@ -1,13 +1,17 @@
 package net.cumba.sasutils.xpt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +21,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import net.cumba.sasutils.Observation;
 import net.cumba.sasutils.VariableType;
+import org.apache.commons.io.input.RandomAccessFileInputStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,13 +33,15 @@ import org.junit.jupiter.api.io.TempDir;
  * exception from a bad file passed straight through them.
  *
  * <p>
- * The targeted tests each damage one field of a real fixture. The two sweeps damage every byte, and
- * cut the file at every length, of a three-member fixture: each damaged file must either read
- * completely - metadata, every lazily decoded header field, every observation - or fail with an
- * {@code IOException}. Observation reading goes through an {@code Iterator}, which cannot throw a
- * checked exception, so there an {@link IllegalStateException} whose cause is the
- * {@code IOException} is the accepted form. The {@code IOException} is an
- * {@link XptFormatException}, or an {@link EOFException} when the file ends inside a header record.
+ * The targeted tests each damage one field of a real fixture. Damage to the file layout fails the
+ * parse; a NAMESTR record no reader can use fails only the opening of its member, while the listing
+ * and the other members still read. The two sweeps damage every byte, and cut the file at every
+ * length, of a three-member fixture: each damaged file must either read completely - metadata,
+ * every lazily decoded header field, every observation - or fail with an {@code IOException}.
+ * Observation reading goes through an {@code Iterator}, which cannot throw a checked exception, so
+ * there an {@link IllegalStateException} whose cause is the {@code IOException} is the accepted
+ * form. The {@code IOException} is an {@link XptFormatException}, or an {@link EOFException} when
+ * the file ends inside a header record.
  * </p>
  */
 class ParserXptMalformedInputTest
@@ -62,6 +69,59 @@ class ParserXptMalformedInputTest
         Files.write(file, aBytes);
         return assertThrows(XptFormatException.class,
                 () -> new ParserXpt().parseLibrary(file.toFile()));
+    }
+
+
+    /**
+     * A defect of one member's NAMESTR records (M1): the library still lists every member and the
+     * other members read completely; only opening the damaged member fails, by each way of opening
+     * it, with the defect the parser recorded.
+     */
+    private XptFormatException refusedMember(byte[] aBytes, int aMember) throws IOException
+    {
+        Path intactFile = tmp.resolve("intact.xpt");
+        Files.write(intactFile, fixture("threemembers_unpadded.xpt"));
+        LibraryXpt good = new ParserXpt().parseLibrary(intactFile.toFile());
+        Path file = tmp.resolve("defective.xpt");
+        Files.write(file, aBytes);
+        LibraryXpt library = new ParserXpt().parseLibrary(file.toFile());
+
+        assertEquals(good.getDatasets().stream().map(DatasetXpt::getName).toList(),
+                library.getDatasets().stream().map(DatasetXpt::getName).toList());
+        for (int m = 0; m < library.getDatasets().size(); m++)
+        {
+            DatasetXpt member = library.getDatasets().get(m);
+            if (m != aMember)
+            {
+                assertNull(member.getDefect(), member.getName());
+                member.requireReadable();
+                assertEquals(rows(good.getDatasets().get(m), intactFile.toFile()),
+                        rows(member, file.toFile()), member.getName());
+            }
+        }
+
+        DatasetXpt damaged = library.getDatasets().get(aMember);
+        XptFormatException defect = damaged.getDefect();
+        assertNotNull(defect, damaged.getName());
+        XptFormatException opened = assertThrows(XptFormatException.class,
+                damaged::requireReadable);
+        assertSame(defect, opened.getCause());
+        assertEquals(defect.getMessage(), opened.getMessage());
+
+        IllegalStateException streamed = assertThrows(IllegalStateException.class,
+                () -> damaged.streamObservations(file.toFile()));
+        assertSame(defect,
+                assertInstanceOf(XptFormatException.class, streamed.getCause()).getCause());
+        // the refused stream does not leak the handle it was given
+        RandomAccessFileInputStream handle = library.getRandomAccessFileInputStream();
+        assertThrows(IllegalStateException.class, () -> damaged.streamObservations(handle));
+        assertThrows(IOException.class, handle::read);
+
+        IllegalStateException iterated = assertThrows(IllegalStateException.class,
+                () -> new ObservationIteratorXpt(damaged, InputStream.nullInputStream()));
+        assertSame(defect,
+                assertInstanceOf(XptFormatException.class, iterated.getCause()).getCause());
+        return defect;
     }
 
 
@@ -153,7 +213,7 @@ class ParserXptMalformedInputTest
         byte[] bytes = fixture("threemembers_unpadded.xpt");
         putShort(bytes, firstNamestr(bytes, 0), 3);
 
-        IOException e = refused(bytes);
+        IOException e = refusedMember(bytes, 0);
         assertTrue(e.getMessage().contains("type"), e.getMessage());
     }
 
@@ -164,7 +224,7 @@ class ParserXptMalformedInputTest
         byte[] bytes = fixture("threemembers_unpadded.xpt");
         putShort(bytes, firstNamestr(bytes, 0) + 4, 9);
 
-        IOException e = refused(bytes);
+        IOException e = refusedMember(bytes, 0);
         assertTrue(e.getMessage().contains("length 9"), e.getMessage());
     }
 
@@ -175,7 +235,7 @@ class ParserXptMalformedInputTest
         byte[] bytes = fixture("threemembers_unpadded.xpt");
         putShort(bytes, firstNamestr(bytes, 0) + 4, 0);
 
-        IOException e = refused(bytes);
+        IOException e = refusedMember(bytes, 0);
         assertTrue(e.getMessage().contains("length 0"), e.getMessage());
     }
 
@@ -202,7 +262,7 @@ class ParserXptMalformedInputTest
         assertEquals(2, ((bytes[namestr] & 0xFF) << 8) | (bytes[namestr + 1] & 0xFF));
         putShort(bytes, namestr + 4, 0);
 
-        IOException e = refused(bytes);
+        IOException e = refusedMember(bytes, 2);
         assertTrue(e.getMessage().contains("length 0"), e.getMessage());
     }
 
@@ -218,7 +278,7 @@ class ParserXptMalformedInputTest
                 new String(bytes, first + NAMESTR + 8, 8, StandardCharsets.US_ASCII));
         bytes[first + NAMESTR + 8 + 3] = '1';
 
-        IOException e = refused(bytes);
+        IOException e = refusedMember(bytes, 0);
         assertTrue(e.getMessage().contains("VAL1"), e.getMessage());
     }
 
@@ -231,8 +291,90 @@ class ParserXptMalformedInputTest
         int second = firstNamestr(bytes, 0) + NAMESTR;
         System.arraycopy("val1".getBytes(StandardCharsets.US_ASCII), 0, bytes, second + 8, 4);
 
-        IOException e = refused(bytes);
+        IOException e = refusedMember(bytes, 0);
         assertTrue(e.getMessage().contains("val1"), e.getMessage());
+    }
+
+
+    @Test
+    void aMemberWithTwoDefectsCarriesTheFirst() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        // FIRST: VAL1 a numeric of 9 bytes, VAL2 of type 3
+        putShort(bytes, firstNamestr(bytes, 0) + 4, 9);
+        putShort(bytes, firstNamestr(bytes, 0) + NAMESTR, 3);
+
+        IOException e = refusedMember(bytes, 0);
+        assertTrue(e.getMessage().contains("variable 1 (VAL1)"), e.getMessage());
+        assertTrue(e.getMessage().contains("length 9"), e.getMessage());
+    }
+
+
+    @Test
+    void aDefectInTheSecondMemberLeavesTheListingAndTheFirstMemberReadable() throws IOException
+    {
+        // FIRST and SECOND only: the three-member fixture cut before THIRD's member header
+        byte[] three = fixture("threemembers_unpadded.xpt");
+        byte[] intact = Arrays.copyOf(three, memberHeader(three, 2));
+        byte[] bytes = intact.clone();
+        // SECOND names its columns A to E; "a" for B is A again (SAS names are case-insensitive),
+        // the shape a writer with case-sensitive column names produces
+        int b = firstNamestr(bytes, 1) + NAMESTR + 8;
+        assertEquals("B       ", new String(bytes, b, 8, StandardCharsets.US_ASCII));
+        bytes[b] = 'a';
+
+        Path intactFile = tmp.resolve("intact.xpt");
+        Files.write(intactFile, intact);
+        List<List<@Nullable Object>> expected = rows(
+                new ParserXpt().parseLibrary(intactFile.toFile()).getDatasets().get(0),
+                intactFile.toFile());
+        assertTrue(expected.size() > 1, "FIRST holds rows");
+
+        Path file = tmp.resolve("second-defective.xpt");
+        Files.write(file, bytes);
+        LibraryXpt library = new ParserXpt().parseLibrary(file.toFile());
+
+        assertEquals(List.of("FIRST", "SECOND"),
+                library.getDatasets().stream().map(DatasetXpt::getName).toList());
+        DatasetXpt first = library.getDatasets().get(0);
+        assertEquals(expected, rows(first, file.toFile()));
+
+        DatasetXpt second = library.getDatasets().get(1);
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> rows(second, file.toFile()));
+        XptFormatException cause = assertInstanceOf(XptFormatException.class, e.getCause());
+        assertTrue(cause.getMessage().contains("'a'"), cause.getMessage());
+        assertNull(first.getDefect());
+        assertSame(second.getDefect(),
+                assertThrows(XptFormatException.class, second::requireReadable).getCause());
+    }
+
+
+    /** The values of every observation of {@code aMember}, in variable order. */
+    private static List<List<@Nullable Object>> rows(DatasetXpt aMember, File aFile)
+        throws IOException
+    {
+        List<List<@Nullable Object>> rows = new ArrayList<>();
+        try (Stream<Observation> stream = aMember.streamObservations(aFile))
+        {
+            stream.forEach(o -> rows.add(
+                    aMember.getVariables().stream().<@Nullable Object> map(o::getValue).toList()));
+        }
+        return rows;
+    }
+
+
+    /** The offset of the member header record of the {@code aMember}-th member (0-based). */
+    private static int memberHeader(byte[] aBytes, int aMember)
+    {
+        String text = new String(aBytes, StandardCharsets.ISO_8859_1);
+        int at = -1;
+        for (int m = 0; m <= aMember; m++)
+        {
+            at = text.indexOf("HEADER RECORD*******MEMBER  HEADER RECORD", at + 1);
+        }
+        assertTrue(at >= 0 && at % RECORD == 0, "member header of member " + aMember);
+        return at;
     }
 
 
@@ -335,7 +477,8 @@ class ParserXptMalformedInputTest
 
     /**
      * Reads {@code aBytes} the way a consumer does: the library, every header field that is decoded
-     * on demand, and every observation of every member.
+     * on demand, and, for a member that opens ({@link DatasetXpt#requireReadable()}), its variables
+     * and every observation.
      *
      * @return {@code null} when the file read completely or failed with an {@code IOException},
      *         else what escaped
@@ -353,6 +496,8 @@ class ParserXptMalformedInputTest
             {
                 member.getCreated();
                 member.getModified();
+                // a member's NAMESTR defect fails its opening only (M1)
+                member.requireReadable();
                 for (VariableXpt variable : member.getVariables())
                 {
                     VariableType type = variable.getType();

@@ -32,10 +32,14 @@ import org.thshsh.struct.Struct;
  * variable descriptors, recording the byte offset where the member's observations start. The file
  * is read in 80-byte records. Only the standard 140-byte NAMESTR layout is accepted.
  * <p>
- * Malformed input fails as an {@link XptFormatException}, an {@link IOException}: each variable's
- * type is decoded once here, so a library this parser returns never fails later on its own
- * metadata. A header timestamp that does not parse is no failure: the model reports it as absent
- * (the SAS7BDAT reader's rule for a timestamp that is no date-time).
+ * Malformed input fails as an {@link XptFormatException}, an {@link IOException}. Damage to the
+ * file layout fails the parse, because nothing after it can be located. A NAMESTR record that
+ * describes an impossible variable, or a second variable of one name, is a defect of its member
+ * only: the parse records it on that {@link DatasetXpt} ({@link DatasetXpt#getDefect()}), the
+ * listing and the other members still read, and only opening that member fails. Each variable's
+ * type is decoded once here, so a member without a defect never fails later on its own metadata. A
+ * header timestamp that does not parse is no failure: the model reports it as absent (the SAS7BDAT
+ * reader's rule for a timestamp that is no date-time).
  */
 public class ParserXpt implements Parser
 {
@@ -71,15 +75,16 @@ public class ParserXpt implements Parser
      * @param aParseAllTables
      *            {@code true} to scan past each member's observation records for further members;
      *            {@code false} to read the first member only
-     * @return the library with its members in file order
+     * @return the library with its members in file order (a member whose variables cannot be read
+     *         carries its defect, see {@link DatasetXpt#getDefect()}: a variable with a type other
+     *         than numeric or character, a numeric variable that is not 1 to 8 bytes long or a
+     *         character one shorter than 1 byte, or two variables of the member sharing a name,
+     *         compared case-insensitively as SAS does)
      * @throws XptFormatException
-     *             if the file is not a well-formed XPT file: a header record does not match its
-     *             layout, a member declares NAMESTR records of another size than 140 bytes (136 is
-     *             the VAX/VMS layout), the NAMESTR size or variable count is not a number, a
-     *             variable has a type other than numeric or character, a numeric variable is not 1
-     *             to 8 bytes long or a character one shorter than 1 byte, two variables of a member
-     *             share a name (compared case-insensitively, as SAS does), or the observation
-     *             header record does not follow a member's NAMESTR records
+     *             if the file layout is damaged: a header record does not match its layout, a
+     *             member declares NAMESTR records of another size than 140 bytes (136 is the
+     *             VAX/VMS layout), the NAMESTR size or variable count is not a number, or the
+     *             observation header record does not follow a member's NAMESTR records
      * @throws IOException
      *             if the file cannot be read, or ends inside a header record (an
      *             {@link java.io.EOFException})
@@ -139,8 +144,10 @@ public class ParserXpt implements Parser
                 {
                     VariableXpt variable = unpack(variableStruct, input,
                             member + " NAMESTR record " + (i + 1));
-                    checkVariable(variable, member + " variable " + (i + 1));
-                    checkUniqueName(variable, i + 1, names, member);
+                    if (dataset.defect == null)
+                    {
+                        dataset.defect = defectOf(variable, i + 1, names, member);
+                    }
                     LOGGER.debug("variable: {}", variable);
                     dataset.getVariables().add(variable);
                 }
@@ -246,6 +253,28 @@ public class ParserXpt implements Parser
         {
             throw new XptFormatException(aMember + ": the variable count '"
                     + aHeader.getVariableCountString() + "' is not a number", e);
+        }
+    }
+
+
+    /**
+     * The defect of one NAMESTR record, which concerns its member only: the record is read
+     * completely, so the next record, the next member and the library listing are still located.
+     *
+     * @return the defect, or {@code null} if the variable is readable
+     */
+    private static @Nullable XptFormatException defectOf(VariableXpt aVariable, int aNumber,
+            Map<String, Integer> aNames, String aMember)
+    {
+        try
+        {
+            checkVariable(aVariable, aMember + " variable " + aNumber);
+            checkUniqueName(aVariable, aNumber, aNames, aMember);
+            return null;
+        }
+        catch (XptFormatException e)
+        {
+            return e;
         }
     }
 
