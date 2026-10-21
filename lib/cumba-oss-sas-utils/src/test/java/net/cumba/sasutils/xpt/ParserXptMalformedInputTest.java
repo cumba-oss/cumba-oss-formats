@@ -41,6 +41,8 @@ class ParserXptMalformedInputTest
 
     private static final int RECORD = 80;
 
+    private static final int NAMESTR = 140;
+
     private static final String NAMESTR_HEADER = "HEADER RECORD*******NAMESTR HEADER RECORD";
 
     @TempDir
@@ -201,6 +203,35 @@ class ParserXptMalformedInputTest
 
         IOException e = refused(bytes);
         assertTrue(e.getMessage().contains("length 0"), e.getMessage());
+    }
+
+
+    @Test
+    void aVariableNameThatOccursTwiceInAMemberIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        int first = firstNamestr(bytes, 0);
+        // nname is the 8 bytes at offset 8; member FIRST names its two columns VAL1 and VAL2
+        assertEquals("VAL1    ", new String(bytes, first + 8, 8, StandardCharsets.US_ASCII));
+        assertEquals("VAL2    ",
+                new String(bytes, first + NAMESTR + 8, 8, StandardCharsets.US_ASCII));
+        bytes[first + NAMESTR + 8 + 3] = '1';
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("VAL1"), e.getMessage());
+    }
+
+
+    @Test
+    void variableNamesThatDifferOnlyInCaseAreTheSameName() throws IOException
+    {
+        // SAS variable names are case-insensitive: VAL1 and val1 name one variable
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        int second = firstNamestr(bytes, 0) + NAMESTR;
+        System.arraycopy("val1".getBytes(StandardCharsets.US_ASCII), 0, bytes, second + 8, 4);
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("val1"), e.getMessage());
     }
 
 

@@ -13,7 +13,9 @@ import java.io.File;
 import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import net.cumba.sasutils.Parser;
 import net.cumba.sasutils.SasConstants;
 import net.cumba.sasutils.VariableType;
@@ -72,8 +74,9 @@ public class ParserXpt implements Parser
      *             if the file is not a well-formed XPT file: a header record does not match its
      *             layout, a member declares NAMESTR records of another size than 140 bytes (136 is
      *             the VAX/VMS layout), the NAMESTR size or variable count is not a number, a
-     *             variable has a type other than numeric or character or an impossible length (a
-     *             numeric one 1 to 8 bytes, a character one at least 1), a header timestamp does
+     *             variable has a type other than numeric or character, a numeric variable is not 1
+     *             to 8 bytes long or a character one shorter than 1 byte, two variables of a member
+     *             share a name (compared case-insensitively, as SAS does), a header timestamp does
      *             not parse, or the observation header record does not follow a member's NAMESTR
      *             records
      * @throws IOException
@@ -134,11 +137,13 @@ public class ParserXpt implements Parser
                         .byteOrder(ByteOrder.Big);
 
                 int variableCount = variableCount(header, member);
+                Map<String, Integer> names = new HashMap<>();
                 for (int i = 0; i < variableCount; i++)
                 {
                     VariableXpt variable = unpack(variableStruct, input,
                             member + " NAMESTR record " + (i + 1));
                     checkVariable(variable, member + " variable " + (i + 1));
+                    checkUniqueName(variable, i + 1, names, member);
                     LOGGER.debug("variable: {}", variable);
                     dataset.getVariables().add(variable);
                 }
@@ -273,6 +278,27 @@ public class ParserXpt implements Parser
             throw new XptFormatException(aWhere + " (" + aVariable.getName() + "): a "
                     + type.toString().toLowerCase(Locale.ROOT) + " variable of length " + length
                     + " cannot be read");
+        }
+    }
+
+
+    /**
+     * Refuses a second variable of the same name in one member. SAS variable names are
+     * case-insensitive, so {@code VAL1} and {@code val1} are the same name; a table cannot hold
+     * both, and by-name access would resolve arbitrarily.
+     */
+    private static void checkUniqueName(VariableXpt aVariable, int aNumber,
+            Map<String, Integer> aNames, String aMember)
+        throws XptFormatException
+    {
+        // the struct reader fills nname with the trimmed field, never null
+        String name = aVariable.getName();
+        Integer earlier = aNames.putIfAbsent(name.toUpperCase(Locale.ROOT), aNumber);
+        if (earlier != null)
+        {
+            throw new XptFormatException(aMember + ": variable " + aNumber + " is named '" + name
+                    + "', the name of variable " + earlier
+                    + " (SAS variable names are case-insensitive)");
         }
     }
 
