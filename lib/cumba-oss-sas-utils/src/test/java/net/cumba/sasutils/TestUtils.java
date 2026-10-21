@@ -125,7 +125,8 @@ public abstract class TestUtils
      * @param file
      *            the file the library was parsed from
      * @param expectedRows
-     *            the expected row count; compared whenever the dataset reports one
+     *            the expected row count, or {@code null} for unchecked; compared whenever the
+     *            dataset reports one
      * @param expectedColumns
      *            the expected column count, or {@code null} for unchecked
      * @param csv
@@ -141,7 +142,10 @@ public abstract class TestUtils
         try
         {
             Long rc = dataset.getRowCount();
-            if (rc != null)
+            // A fixture whose name carries no <columns>x<rows> shape has no expected count
+            // (TestFile: null means unchecked); comparing null to the count failed every such
+            // fixture - the @Disabled testExportAll / testLarge sweeps read exactly those.
+            if (rc != null && expectedRows != null)
             {
                 // getRowCount() is the total physical row count (live + deleted); the fixture
                 // filename encodes the live (non-deleted) count, so subtract deleted observations
