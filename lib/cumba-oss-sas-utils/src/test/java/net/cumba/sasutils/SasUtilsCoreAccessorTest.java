@@ -1,14 +1,15 @@
 package net.cumba.sasutils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
-import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,7 @@ import net.cumba.sasutils.bdat.DatasetBdat;
 import net.cumba.sasutils.bdat.LibraryBdat;
 import net.cumba.sasutils.bdat.ParserBdat;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /**
  * Pins the accessors of the format-independent core classes ({@link Dataset}, {@link Library},
@@ -128,24 +130,60 @@ class SasUtilsCoreAccessorTest
 
 
     @Test
-    void debugBytesLeavesTheStreamPositionWhereItFoundIt() throws IOException
+    void peekBytesReturnsTheBytesAndLeavesThePosition() throws IOException
     {
         ByteArrayInputStream in = new ByteArrayInputStream(
                 "ABCDEFGH".getBytes(StandardCharsets.ISO_8859_1));
         assertEquals('A', in.read());
-        SasConstants.debugBytes(in, 4);
-        // mark/reset put the cursor back, so the next byte is still the one after 'A'.
+        assertEquals("BCDE",
+                new String(SasConstants.peekBytes(in, 4), StandardCharsets.ISO_8859_1));
         assertEquals('B', in.read());
     }
 
 
     @Test
-    void debugBytesFailsWhenFewerThanTheRequestedBytesRemain()
+    void peekBytesReturnsAShortTailInsteadOfFailing() throws IOException
     {
         ByteArrayInputStream in = new ByteArrayInputStream(
                 "ABC".getBytes(StandardCharsets.ISO_8859_1));
-        // It reads the requested count fully; a short stream is an error, not a silent no-op.
-        assertThrows(EOFException.class, () -> SasConstants.debugBytes(in, 8));
+        assertEquals('A', in.read());
+        assertEquals("BC", new String(SasConstants.peekBytes(in, 8), StandardCharsets.ISO_8859_1));
+        assertEquals('B', in.read());
+        assertEquals(0, SasConstants.peekBytes(new ByteArrayInputStream(new byte[0]), 8).length);
+    }
+
+
+    @Test
+    void debugBytesReadsNothingWhileDebugIsOff() throws IOException
+    {
+        // The test classpath has no SLF4J provider (src/test/resources/logback.xml has no
+        // logback to read it), so every logger is the no-op one.
+        assertFalse(LoggerFactory.getLogger(SasConstants.class).isDebugEnabled(),
+                "an SLF4J provider with DEBUG on for SasConstants is on the test classpath");
+        InputStream untouchable = new InputStream()
+        {
+
+            @Override
+            public int read()
+            {
+                throw new AssertionError("a logging peek read the stream with DEBUG off");
+            }
+
+
+            @Override
+            public int read(byte[] aBuffer, int aOffset, int aLength)
+            {
+                throw new AssertionError("a logging peek read the stream with DEBUG off");
+            }
+
+
+            @Override
+            public synchronized void mark(int aReadLimit)
+            {
+                throw new AssertionError("a logging peek marked the stream with DEBUG off");
+            }
+        };
+        SasConstants.debugBytes(untouchable, 8);
     }
 
 }

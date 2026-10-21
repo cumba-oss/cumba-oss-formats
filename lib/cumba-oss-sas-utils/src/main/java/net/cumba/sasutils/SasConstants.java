@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 
 import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.io.IOUtils;
@@ -39,30 +40,43 @@ public final class SasConstants
 
     /**
      * Logs, at DEBUG level, the next {@code num} bytes of {@code input} as ISO-8859-1 text and as
-     * hex, then resets the stream so the bytes are read again. The bytes are read even when DEBUG
-     * logging is off.
+     * hex, leaving the stream where it was. With DEBUG off the stream is not touched; with DEBUG on
+     * a tail shorter than {@code num} bytes is logged as it is. Either way the parse that follows
+     * sees the same stream: a diagnostic peek must not decide how a malformed file fails (it used
+     * to read the bytes unconditionally and fail with an {@code EOFException} in front of the
+     * parser's own check).
      *
      * @param input
      *            a stream that supports mark/reset for at least {@code num} bytes
      * @param num
      *            the number of bytes to peek at
      * @throws IOException
-     *             if reading or resetting fails, including an {@code EOFException} when fewer than
-     *             {@code num} bytes remain
+     *             if reading or resetting fails while DEBUG is on
      */
     public static void debugBytes(InputStream input, int num) throws IOException
     {
-        input.mark(num);
-        byte[] bytes = new byte[num];
-        IOUtils.readFully(input, bytes);
         if (LOGGER.isDebugEnabled())
         {
-            LOGGER.debug("Next {} Bytes String: '{}'", num,
+            byte[] bytes = peekBytes(input, num);
+            LOGGER.debug("Next {} Bytes String: '{}'", bytes.length,
                     new String(bytes, StandardCharsets.ISO_8859_1));
-            LOGGER.debug("Next {} Bytes Hex: {}", num, Hex.encodeHexString(bytes));
+            LOGGER.debug("Next {} Bytes Hex: {}", bytes.length, Hex.encodeHexString(bytes));
         }
-        input.reset();
+    }
 
+
+    /**
+     * Reads up to {@code num} bytes and resets {@code input} to where it was.
+     *
+     * @return the bytes read: {@code num} of them, or fewer when the stream ends first.
+     */
+    static byte[] peekBytes(InputStream input, int num) throws IOException
+    {
+        input.mark(num);
+        byte[] bytes = new byte[num];
+        int read = IOUtils.read(input, bytes);
+        input.reset();
+        return Arrays.copyOf(bytes, read);
     }
 
 
