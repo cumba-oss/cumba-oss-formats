@@ -1,6 +1,7 @@
 package net.cumba.sasutils.xpt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -236,33 +237,45 @@ class ParserXptMalformedInputTest
 
 
     @Test
-    void aMemberTimestampThatDoesNotParseIsRefused() throws IOException
+    void aMemberTimestampThatDoesNotParseIsAbsent() throws IOException
     {
         byte[] bytes = fixture("threemembers_unpadded.xpt");
-        Path file = tmp.resolve("good.xpt");
-        Files.write(file, bytes);
-        String created = new ParserXpt().parseLibrary(file.toFile()).getDatasets().get(0).header
-                .getCreatedString();
+        LibraryXpt good = parsed(bytes);
+        String created = good.getDatasets().get(0).header.getCreatedString();
         String text = new String(bytes, StandardCharsets.ISO_8859_1);
         // the member's stamp, not the library header's (the first occurrence)
         int at = text.indexOf(created, text.indexOf("MEMBER  HEADER RECORD"));
         bytes[at] = 'x';
 
-        IOException e = refused(bytes);
-        assertTrue(e.getMessage().contains("timestamp"), e.getMessage());
+        // An unparseable stamp is absent (as in the SAS7BDAT reader), never a refusal: the
+        // member's other stamp, the other members and the library's stamps still read.
+        LibraryXpt library = parsed(bytes);
+        DatasetXpt member = library.getDatasets().get(0);
+        assertNull(member.getCreated());
+        assertEquals(good.getDatasets().get(0).getModified(), member.getModified());
+        assertEquals(good.getDatasets().get(1).getCreated(),
+                library.getDatasets().get(1).getCreated());
+        assertEquals(good.getCreated(), library.getCreated());
+        assertEquals(good.getDatasets().size(), library.getDatasets().size());
     }
 
 
     @Test
-    void aLibraryTimestampThatDoesNotParseIsRefused() throws IOException
+    void aLibraryTimestampThatDoesNotParseIsAbsent() throws IOException
     {
         byte[] bytes = fixture("threemembers_unpadded.xpt");
+        LibraryXpt good = parsed(bytes);
         // record 2 of the library header: SAS, SAS, SASLIB, version, os (8 bytes each), 24 blanks,
         // then the 16-byte created stamp
         bytes[RECORD + 64] = 'x';
 
-        IOException e = refused(bytes);
-        assertTrue(e.getMessage().contains("timestamp"), e.getMessage());
+        // Nothing reads the library's stamps; an unparseable one is absent, not a refusal.
+        LibraryXpt library = parsed(bytes);
+        assertNull(library.getCreated());
+        assertEquals(good.getModified(), library.getModified());
+        assertEquals(good.getDatasets().get(0).getCreated(),
+                library.getDatasets().get(0).getCreated());
+        assertEquals(good.getDatasets().size(), library.getDatasets().size());
     }
 
 

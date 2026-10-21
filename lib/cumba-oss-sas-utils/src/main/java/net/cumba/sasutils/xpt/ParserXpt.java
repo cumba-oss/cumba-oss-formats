@@ -19,6 +19,7 @@ import java.util.Map;
 import net.cumba.sasutils.Parser;
 import net.cumba.sasutils.SasConstants;
 import net.cumba.sasutils.VariableType;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.thshsh.struct.ByteOrder;
@@ -31,9 +32,10 @@ import org.thshsh.struct.Struct;
  * variable descriptors, recording the byte offset where the member's observations start. The file
  * is read in 80-byte records. Only the standard 140-byte NAMESTR layout is accepted.
  * <p>
- * Malformed input fails as an {@link XptFormatException}, an {@link IOException}: every header
- * field the returned model decodes on demand (the timestamps, each variable's type) is decoded once
- * here, so a library this parser returns never fails later on its own metadata.
+ * Malformed input fails as an {@link XptFormatException}, an {@link IOException}: each variable's
+ * type is decoded once here, so a library this parser returns never fails later on its own
+ * metadata. A header timestamp that does not parse is no failure: the model reports it as absent
+ * (the SAS7BDAT reader's rule for a timestamp that is no date-time).
  */
 public class ParserXpt implements Parser
 {
@@ -76,9 +78,8 @@ public class ParserXpt implements Parser
      *             the VAX/VMS layout), the NAMESTR size or variable count is not a number, a
      *             variable has a type other than numeric or character, a numeric variable is not 1
      *             to 8 bytes long or a character one shorter than 1 byte, two variables of a member
-     *             share a name (compared case-insensitively, as SAS does), a header timestamp does
-     *             not parse, or the observation header record does not follow a member's NAMESTR
-     *             records
+     *             share a name (compared case-insensitively, as SAS does), or the observation
+     *             header record does not follow a member's NAMESTR records
      * @throws IOException
      *             if the file cannot be read, or ends inside a header record (an
      *             {@link java.io.EOFException})
@@ -96,8 +97,6 @@ public class ParserXpt implements Parser
             Struct<DatasetHeaderXpt> dsHeaderStruct = Struct.create(DatasetHeaderXpt.class);
 
             library.header = unpack(s, input, "library header");
-            checkTimestamp(library.header.createdString, "library header");
-            checkTimestamp(library.header.modifiedString, "library header");
 
             LOGGER.debug("library header: {}", library.header);
 
@@ -120,8 +119,6 @@ public class ParserXpt implements Parser
                 library.getDatasets().add(dataset);
 
                 String member = "XPT member " + header.getName();
-                checkTimestamp(header.createdString, member + " header");
-                checkTimestamp(header.modifiedString, member + " header");
 
                 if (!declares140ByteNamestrs(header, member))
                 {
@@ -303,21 +300,6 @@ public class ParserXpt implements Parser
     }
 
 
-    private static void checkTimestamp(String aStamp, String aWhere) throws XptFormatException
-    {
-        try
-        {
-            parseDateTime(aStamp);
-        }
-        catch (DateTimeException e)
-        {
-            throw new XptFormatException(
-                    aWhere + ": the timestamp '" + aStamp + "' does not parse as ddMMMyy:HH:mm:ss",
-                    e);
-        }
-    }
-
-
     /**
      * Parses an XPT header timestamp of the form {@code ddMMMyy:HH:mm:ss} (English month
      * abbreviation, any letter case) with the two-digit year window of
@@ -332,6 +314,27 @@ public class ParserXpt implements Parser
     {
         return LocalDateTime.from(LibraryXpt.dateTimeFormat().parse(s));
 
+    }
+
+
+    /**
+     * {@link #parseDateTime(String)} for a header field of a file: text that does not parse is an
+     * absent timestamp, not a failure.
+     *
+     * @param s
+     *            the timestamp text of a header field
+     * @return the date-time, without time zone, or {@code null} if the text does not parse
+     */
+    static @Nullable LocalDateTime parseDateTimeOrAbsent(String s)
+    {
+        try
+        {
+            return parseDateTime(s);
+        }
+        catch (DateTimeException e)
+        {
+            return null;
+        }
     }
 
 }

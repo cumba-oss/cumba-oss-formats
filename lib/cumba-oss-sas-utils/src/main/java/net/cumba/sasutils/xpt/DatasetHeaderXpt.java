@@ -11,6 +11,7 @@ package net.cumba.sasutils.xpt;
 
 import java.time.LocalDateTime;
 
+import org.jspecify.annotations.Nullable;
 import org.thshsh.struct.StructEntity;
 import org.thshsh.struct.StructToken;
 import org.thshsh.struct.StructTokenPrefix;
@@ -236,28 +237,30 @@ public class DatasetHeaderXpt
     /**
      * Returns the member's last-modification timestamp, parsed from the member header's
      * {@code ddMMMyy:HH:mm:ss} field by {@link ParserXpt#parseDateTime(String)} (two-digit year
-     * windowed as {@link LibraryXpt#dateTimeFormat()} describes). Unparseable text throws a
-     * {@code DateTimeException}.
+     * windowed as {@link LibraryXpt#dateTimeFormat()} describes). Unparseable text is an absent
+     * timestamp.
      *
-     * @return the modification date-time, without time zone
+     * @return the modification date-time, without time zone, or {@code null} if the field does not
+     *         parse
      */
-    public LocalDateTime getModified()
+    public @Nullable LocalDateTime getModified()
     {
-        return ParserXpt.parseDateTime(modifiedString);
+        return ParserXpt.parseDateTimeOrAbsent(modifiedString);
     }
 
 
     /**
      * Returns the member's creation timestamp, parsed from the member header's
      * {@code ddMMMyy:HH:mm:ss} field by {@link ParserXpt#parseDateTime(String)} (two-digit year
-     * windowed as {@link LibraryXpt#dateTimeFormat()} describes). Unparseable text throws a
-     * {@code DateTimeException}.
+     * windowed as {@link LibraryXpt#dateTimeFormat()} describes). Unparseable text is an absent
+     * timestamp.
      *
-     * @return the creation date-time, without time zone
+     * @return the creation date-time, without time zone, or {@code null} if the field does not
+     *         parse
      */
-    public LocalDateTime getCreated()
+    public @Nullable LocalDateTime getCreated()
     {
-        return ParserXpt.parseDateTime(createdString);
+        return ParserXpt.parseDateTimeOrAbsent(createdString);
     }
 
 

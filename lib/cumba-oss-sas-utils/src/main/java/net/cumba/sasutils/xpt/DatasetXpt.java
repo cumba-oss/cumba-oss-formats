@@ -140,14 +140,14 @@ public class DatasetXpt extends Dataset
 
 
     @Override
-    public LocalDateTime getModified()
+    public @Nullable LocalDateTime getModified()
     {
         return header.getModified();
     }
 
 
     @Override
-    public LocalDateTime getCreated()
+    public @Nullable LocalDateTime getCreated()
     {
         return header.getCreated();
     }

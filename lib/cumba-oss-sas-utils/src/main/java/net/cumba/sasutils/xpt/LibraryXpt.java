@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.cumba.sasutils.Dataset;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -99,16 +100,16 @@ public class LibraryXpt extends net.cumba.sasutils.Library
 
 
     @Override
-    public LocalDateTime getModified()
+    public @Nullable LocalDateTime getModified()
     {
-        return ParserXpt.parseDateTime(header.modifiedString);
+        return ParserXpt.parseDateTimeOrAbsent(header.modifiedString);
     }
 
 
     @Override
-    public LocalDateTime getCreated()
+    public @Nullable LocalDateTime getCreated()
     {
-        return ParserXpt.parseDateTime(header.createdString);
+        return ParserXpt.parseDateTimeOrAbsent(header.createdString);
     }
 
 
