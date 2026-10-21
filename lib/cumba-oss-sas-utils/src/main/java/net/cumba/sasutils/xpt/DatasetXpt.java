@@ -149,14 +149,15 @@ public class DatasetXpt extends Dataset
 
 
     /**
-     * Returns the defect that makes this member unreadable, as {@link ParserXpt} found it in the
-     * member's NAMESTR records.
+     * Describes the defect that makes this member unreadable, as {@link ParserXpt} found it in the
+     * member's NAMESTR records; {@link #requireReadable()} throws it.
      *
-     * @return the defect, or {@code null} if the member can be read
+     * @return the defect's message, or {@code null} if the member can be read
      */
-    public @Nullable XptFormatException getDefect()
+    public @Nullable String getDefect()
     {
-        return defect;
+        XptFormatException found = defect;
+        return found == null ? null : String.valueOf(found.getMessage());
     }
 
 
@@ -165,8 +166,8 @@ public class DatasetXpt extends Dataset
      * observations.
      *
      * @throws XptFormatException
-     *             the member's {@link #getDefect() defect} (a new exception, with the defect as its
-     *             cause and its message)
+     *             the member's {@link #getDefect() defect} (a new exception, with the parser's
+     *             exception as its cause and its message)
      */
     public void requireReadable() throws XptFormatException
     {
@@ -209,7 +210,7 @@ public class DatasetXpt extends Dataset
      * The failure of an attempt to open a member with {@code aDefect}: a new exception, so its
      * stack names the attempt, with the parser's defect as its cause and its message.
      */
-    static XptFormatException opening(XptFormatException aDefect)
+    private static XptFormatException opening(XptFormatException aDefect)
     {
         return new XptFormatException(String.valueOf(aDefect.getMessage()), aDefect);
     }

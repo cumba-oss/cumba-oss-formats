@@ -3,8 +3,8 @@ package net.cumba.sasutils.xpt;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -101,27 +101,32 @@ class ParserXptMalformedInputTest
         }
 
         DatasetXpt damaged = library.getDatasets().get(aMember);
-        XptFormatException defect = damaged.getDefect();
+        String defect = damaged.getDefect();
         assertNotNull(defect, damaged.getName());
         XptFormatException opened = assertThrows(XptFormatException.class,
                 damaged::requireReadable);
-        assertSame(defect, opened.getCause());
-        assertEquals(defect.getMessage(), opened.getMessage());
+        assertEquals(defect, opened.getMessage());
+        // a new exception per opening, the parser's as its cause
+        assertEquals(defect,
+                assertInstanceOf(XptFormatException.class, opened.getCause()).getMessage());
+        assertNotSame(opened, assertThrows(XptFormatException.class, damaged::requireReadable));
 
         IllegalStateException streamed = assertThrows(IllegalStateException.class,
                 () -> damaged.streamObservations(file.toFile()));
-        assertSame(defect,
-                assertInstanceOf(XptFormatException.class, streamed.getCause()).getCause());
+        assertEquals(defect,
+                assertInstanceOf(XptFormatException.class, streamed.getCause()).getMessage());
         // the refused stream does not leak the handle it was given
-        RandomAccessFileInputStream handle = library.getRandomAccessFileInputStream();
-        assertThrows(IllegalStateException.class, () -> damaged.streamObservations(handle));
-        assertThrows(IOException.class, handle::read);
+        try (RandomAccessFileInputStream handle = library.getRandomAccessFileInputStream())
+        {
+            assertThrows(IllegalStateException.class, () -> damaged.streamObservations(handle));
+            assertThrows(IOException.class, handle::read);
+        }
 
         IllegalStateException iterated = assertThrows(IllegalStateException.class,
                 () -> new ObservationIteratorXpt(damaged, InputStream.nullInputStream()));
-        assertSame(defect,
-                assertInstanceOf(XptFormatException.class, iterated.getCause()).getCause());
-        return defect;
+        assertEquals(defect,
+                assertInstanceOf(XptFormatException.class, iterated.getCause()).getMessage());
+        return opened;
     }
 
 
@@ -345,8 +350,8 @@ class ParserXptMalformedInputTest
         XptFormatException cause = assertInstanceOf(XptFormatException.class, e.getCause());
         assertTrue(cause.getMessage().contains("'a'"), cause.getMessage());
         assertNull(first.getDefect());
-        assertSame(second.getDefect(),
-                assertThrows(XptFormatException.class, second::requireReadable).getCause());
+        assertEquals(second.getDefect(),
+                assertThrows(XptFormatException.class, second::requireReadable).getMessage());
     }
 
 

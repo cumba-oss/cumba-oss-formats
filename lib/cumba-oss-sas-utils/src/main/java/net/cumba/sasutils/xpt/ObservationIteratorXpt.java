@@ -80,10 +80,13 @@ public class ObservationIteratorXpt implements Iterator<Observation>
      */
     public ObservationIteratorXpt(DatasetXpt m, InputStream in)
     {
-        XptFormatException defect = m.getDefect();
-        if (defect != null)
+        try
         {
-            throw new IllegalStateException(DatasetXpt.opening(defect));
+            m.requireReadable();
+        }
+        catch (XptFormatException e)
+        {
+            throw new IllegalStateException(e);
         }
 
         this.member = m;
