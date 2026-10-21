@@ -95,8 +95,10 @@ public class ObservationFrameReaderXpt
      * @return the reader's internal buffer holding the next observation's bytes - overwritten by
      *         the next call, so callers that keep a frame must copy it - or {@code null} when the
      *         member's observation section has ended.
+     * @throws XptFormatException
+     *             if the stream ends mid-observation (a truncated file).
      * @throws IOException
-     *             if reading fails, or if the stream ends mid-observation (a truncated file).
+     *             if reading fails.
      */
     public byte @Nullable [] nextFrame() throws IOException
     {
@@ -114,7 +116,7 @@ public class ObservationFrameReaderXpt
             {
                 if (buffer[i] != SENTINEL)
                 {
-                    throw new IOException(
+                    throw new XptFormatException(
                             "Truncated XPT file: the stream ends %d byte(s) into an observation of %d bytes."
                                     .formatted(read, observationSize));
                 }

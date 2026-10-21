@@ -25,7 +25,13 @@ import org.thshsh.struct.TokenType;
 
 /**
  * This class is used so that we can stream Observations into memory and not have to read them all
- * at once
+ * at once.
+ * <p>
+ * {@link Iterator} methods cannot throw a checked exception, so {@link #hasNext()}, {@link #next()}
+ * and {@link #nextNative()} report an unreadable or malformed observation (a truncated file, an
+ * impossible numeric value - both an {@link XptFormatException}) as an
+ * {@link IllegalStateException} whose cause is the {@link IOException}; a caller that declares
+ * {@code IOException} unwraps it.
  *
  * @author daniel.watson
  *
@@ -190,8 +196,9 @@ public class ObservationIteratorXpt implements Iterator<Observation>
      * @throws NoSuchElementException
      *             if the member has no further observation
      * @throws IllegalStateException
-     *             if reading fails, the record does not unpack into one value per variable, or a
-     *             numeric value is unreadable
+     *             if reading fails or a numeric value is unreadable (the cause is the
+     *             {@link IOException}, an {@link XptFormatException} for malformed input), or the
+     *             record does not unpack into one value per variable
      */
     public List<Object> nextNative()
     {
@@ -246,11 +253,11 @@ public class ObservationIteratorXpt implements Iterator<Observation>
      * @param bytes
      *            the IBM 370 value, up to 8 bytes (shorter input is zero-padded)
      * @return the decoded {@link Double}, or {@code null} for any SAS missing value
-     * @throws IOException
+     * @throws XptFormatException
      *             if the bytes are not a value an XPT file can legitimately contain (zero mantissa
      *             with an unrecognised lead byte)
      */
-    public static @Nullable Object ibmToIeee(byte[] bytes) throws IOException
+    public static @Nullable Object ibmToIeee(byte[] bytes) throws XptFormatException
     {
 
         byte[] padded = Arrays.copyOf(bytes, 8);
@@ -284,7 +291,7 @@ public class ObservationIteratorXpt implements Iterator<Observation>
                 // A zero mantissa with any other lead byte is a byte sequence no SAS-written XPT
                 // file contains. Report it as a checked format error the caller can attribute,
                 // not an unchecked argument exception (F-sas-11).
-                throw new IOException("Unreadable IBM value: zero mantissa with lead byte 0x"
+                throw new XptFormatException("Unreadable IBM value: zero mantissa with lead byte 0x"
                         + Integer.toHexString(bytes[0] & 0xFF));
             }
         }

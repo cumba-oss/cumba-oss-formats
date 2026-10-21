@@ -106,7 +106,7 @@ class ObservationIteratorXptTest
         {
                 0x01, 0, 0, 0, 0, 0, 0, 0
         };
-        IOException e = assertThrows(IOException.class,
+        XptFormatException e = assertThrows(XptFormatException.class,
                 () -> ObservationIteratorXpt.ibmToIeee(bytes));
         assertTrue(e.getMessage().contains("0x1"), e.getMessage());
     }

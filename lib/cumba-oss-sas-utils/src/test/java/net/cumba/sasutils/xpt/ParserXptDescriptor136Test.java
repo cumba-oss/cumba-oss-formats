@@ -13,8 +13,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * A member whose header declares 136-byte NAMESTR records (the VAX/VMS layout) is refused with a
- * message saying so; only the standard 140-byte layout is read. The file is a real XPT fixture with
- * the declared size changed from 0140 to 0136 in its member header.
+ * message saying so, as an {@link IOException} (owner ruling 2026-10-21: malformed XPT fails as an
+ * I/O error; it was an {@code IllegalStateException}); only the standard 140-byte layout is read.
+ * The file is a real XPT fixture with the declared size changed from 0140 to 0136 in its member
+ * header.
  */
 class ParserXptDescriptor136Test
 {
@@ -35,7 +37,7 @@ class ParserXptDescriptor136Test
         Path file = tmp.resolve("vms136.xpt");
         Files.write(file, bytes);
 
-        IllegalStateException e = assertThrows(IllegalStateException.class,
+        XptFormatException e = assertThrows(XptFormatException.class,
                 () -> new ParserXpt().parseLibrary(file.toFile()));
         assertEquals("XPT member declares 136-byte NAMESTR records; only the standard 140-byte"
                 + " layout is supported (136 is the VAX/VMS layout)", e.getMessage());

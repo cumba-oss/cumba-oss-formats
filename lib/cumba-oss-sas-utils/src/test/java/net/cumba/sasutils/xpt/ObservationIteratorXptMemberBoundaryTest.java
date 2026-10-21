@@ -262,7 +262,7 @@ class ObservationIteratorXptMemberBoundaryTest
                 new ByteArrayInputStream(data));
         assertNotNull(iter.next());
         IllegalStateException e = assertThrows(IllegalStateException.class, iter::hasNext);
-        assertInstanceOf(IOException.class, e.getCause());
+        assertInstanceOf(XptFormatException.class, e.getCause());
         assertTrue(e.getCause().getMessage().contains("Truncated XPT file"),
                 e.getCause().getMessage());
     }

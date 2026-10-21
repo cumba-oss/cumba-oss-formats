@@ -11,12 +11,16 @@ package net.cumba.sasutils.xpt;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import net.cumba.sasutils.Parser;
 import net.cumba.sasutils.SasConstants;
+import net.cumba.sasutils.VariableType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.thshsh.struct.ByteOrder;
+import org.thshsh.struct.ConstantMismatchException;
 import org.thshsh.struct.Struct;
 
 /**
@@ -24,6 +28,10 @@ import org.thshsh.struct.Struct;
  * {@link LibraryXpt}: the library header, then for each member its header records and NAMESTR
  * variable descriptors, recording the byte offset where the member's observations start. The file
  * is read in 80-byte records. Only the standard 140-byte NAMESTR layout is accepted.
+ * <p>
+ * Malformed input fails as an {@link XptFormatException}, an {@link IOException}: every header
+ * field the returned model decodes on demand (the timestamps, each variable's type) is decoded once
+ * here, so a library this parser returns never fails later on its own metadata.
  */
 public class ParserXpt implements Parser
 {
@@ -32,6 +40,18 @@ public class ParserXpt implements Parser
 
     public static final String STANDARD_EXTENSION = "xpt";
 
+    /**
+     * Reads the metadata of every member of an XPT file; same as {@code parseLibrary(file, true)}.
+     *
+     * @param file
+     *            the XPT file to read
+     * @return the library with its members in file order
+     * @throws XptFormatException
+     *             if the file is not a well-formed XPT file; see
+     *             {@link #parseLibrary(File, boolean)}
+     * @throws IOException
+     *             if the file cannot be read, or ends inside a header record
+     */
     @Override
     public LibraryXpt parseLibrary(File file) throws IOException
     {
@@ -48,11 +68,17 @@ public class ParserXpt implements Parser
      *            {@code true} to scan past each member's observation records for further members;
      *            {@code false} to read the first member only
      * @return the library with its members in file order
+     * @throws XptFormatException
+     *             if the file is not a well-formed XPT file: a header record does not match its
+     *             layout, a member declares NAMESTR records of another size than 140 bytes (136 is
+     *             the VAX/VMS layout), the NAMESTR size or variable count is not a number, a
+     *             variable has a type other than numeric or character or an impossible length (a
+     *             numeric one 1 to 8 bytes, a character one at least 1), a header timestamp does
+     *             not parse, or the observation header record does not follow a member's NAMESTR
+     *             records
      * @throws IOException
-     *             if the file cannot be read
-     * @throws IllegalStateException
-     *             if a member declares 136-byte NAMESTR records, or the observation header record
-     *             does not follow a member's NAMESTR records
+     *             if the file cannot be read, or ends inside a header record (an
+     *             {@link java.io.EOFException})
      */
     public LibraryXpt parseLibrary(File file, boolean aParseAllTables) throws IOException
     {
@@ -66,7 +92,9 @@ public class ParserXpt implements Parser
             Struct<LibraryHeaderXpt> s = Struct.create(LibraryHeaderXpt.class);
             Struct<DatasetHeaderXpt> dsHeaderStruct = Struct.create(DatasetHeaderXpt.class);
 
-            library.header = s.unpackEntity(input);
+            library.header = unpack(s, input, "library header");
+            checkTimestamp(library.header.createdString, "library header");
+            checkTimestamp(library.header.modifiedString, "library header");
 
             LOGGER.debug("library header: {}", library.header);
 
@@ -80,7 +108,7 @@ public class ParserXpt implements Parser
             do
             {
 
-                DatasetHeaderXpt header = dsHeaderStruct.unpackEntity(input);
+                DatasetHeaderXpt header = unpack(dsHeaderStruct, input, "member header");
 
                 LOGGER.debug("dataset header: {}", header);
 
@@ -88,11 +116,15 @@ public class ParserXpt implements Parser
 
                 library.getDatasets().add(dataset);
 
-                if (!header.getDescriptor140())
+                String member = "XPT member " + header.getName();
+                checkTimestamp(header.createdString, member + " header");
+                checkTimestamp(header.modifiedString, member + " header");
+
+                if (!declares140ByteNamestrs(header, member))
                 {
                     // 136 is the VAX/VMS layout; no reader for it exists (the VariableXpt136
                     // stub only threw), so the member is refused by name.
-                    throw new IllegalStateException("XPT member declares "
+                    throw new XptFormatException("XPT member declares "
                             + Integer.parseInt(header.getVariableDescriptorSize().trim())
                             + "-byte NAMESTR records; only the standard 140-byte layout is"
                             + " supported (136 is the VAX/VMS layout)");
@@ -101,9 +133,12 @@ public class ParserXpt implements Parser
                 Struct<VariableXpt140> variableStruct = Struct.create(VariableXpt140.class)
                         .byteOrder(ByteOrder.Big);
 
-                for (int i = 0; i < header.getVariableCount(); i++)
+                int variableCount = variableCount(header, member);
+                for (int i = 0; i < variableCount; i++)
                 {
-                    VariableXpt variable = variableStruct.unpackEntity(input);
+                    VariableXpt variable = unpack(variableStruct, input,
+                            member + " NAMESTR record " + (i + 1));
+                    checkVariable(variable, member + " variable " + (i + 1));
                     LOGGER.debug("variable: {}", variable);
                     dataset.getVariables().add(variable);
                 }
@@ -124,7 +159,9 @@ public class ParserXpt implements Parser
                 // this page should be a header
                 if (!input.isHeader())
                 {
-                    throw new IllegalStateException("Observation header not found");
+                    throw new XptFormatException(
+                            member + ": the OBS header record does not follow its NAMESTR records"
+                                    + " (observation header not found)");
                 }
 
                 // force skip to the next page where observations should be
@@ -156,6 +193,101 @@ public class ParserXpt implements Parser
             while (nextMember);
 
             return library;
+        }
+    }
+
+
+    /**
+     * Unpacks one header or NAMESTR record. The struct reader checks the constant parts of the
+     * layout and reports a mismatch unchecked; that is malformed input, so it becomes an
+     * {@link XptFormatException}.
+     */
+    private static <T> T unpack(Struct<T> aStruct, XptInputStream aInput, String aWhat)
+        throws IOException
+    {
+        try
+        {
+            return aStruct.unpackEntity(aInput);
+        }
+        catch (ConstantMismatchException e)
+        {
+            throw new XptFormatException("Not a well-formed XPT file: the " + aWhat
+                    + " record does not match the transport layout at byte " + aInput.getPosition()
+                    + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+
+    private static boolean declares140ByteNamestrs(DatasetHeaderXpt aHeader, String aMember)
+        throws XptFormatException
+    {
+        try
+        {
+            return aHeader.getDescriptor140();
+        }
+        catch (NumberFormatException e)
+        {
+            throw new XptFormatException(aMember + ": the NAMESTR record size '"
+                    + aHeader.getVariableDescriptorSize() + "' is not a number", e);
+        }
+    }
+
+
+    private static int variableCount(DatasetHeaderXpt aHeader, String aMember)
+        throws XptFormatException
+    {
+        try
+        {
+            return aHeader.getVariableCount();
+        }
+        catch (NumberFormatException e)
+        {
+            throw new XptFormatException(aMember + ": the variable count '"
+                    + aHeader.getVariableCountString() + "' is not a number", e);
+        }
+    }
+
+
+    /**
+     * Refuses a NAMESTR record no reader can use: a type other than numeric (1) or character (2), a
+     * numeric length outside 1 to 8 bytes (an IBM double has 8; the decoders reject more), or a
+     * character length below 1 (a length beyond 32767 reads as negative from the 2-byte field).
+     */
+    private static void checkVariable(VariableXpt aVariable, String aWhere)
+        throws XptFormatException
+    {
+        VariableType type;
+        try
+        {
+            type = aVariable.getType();
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw new XptFormatException(aWhere + " (" + aVariable.getName() + "): "
+                    + e.getMessage() + "; only 1 (numeric) and 2 (character) exist", e);
+        }
+        int length = aVariable.getLength();
+        boolean possible = type == VariableType.NUMERIC ? length >= 1 && length <= 8 : length >= 1;
+        if (!possible)
+        {
+            throw new XptFormatException(aWhere + " (" + aVariable.getName() + "): a "
+                    + type.toString().toLowerCase(Locale.ROOT) + " variable of length " + length
+                    + " cannot be read");
+        }
+    }
+
+
+    private static void checkTimestamp(String aStamp, String aWhere) throws XptFormatException
+    {
+        try
+        {
+            parseDateTime(aStamp);
+        }
+        catch (DateTimeException e)
+        {
+            throw new XptFormatException(
+                    aWhere + ": the timestamp '" + aStamp + "' does not parse as ddMMMyy:HH:mm:ss",
+                    e);
         }
     }
 

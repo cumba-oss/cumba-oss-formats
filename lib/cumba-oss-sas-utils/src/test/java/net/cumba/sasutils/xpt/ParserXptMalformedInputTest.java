@@ -1,0 +1,354 @@
+package net.cumba.sasutils.xpt;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.EOFException;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
+import net.cumba.sasutils.Observation;
+import net.cumba.sasutils.VariableType;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Every way the XPT reader detects a malformed or truncated file surfaces as an {@link IOException}
+ * (owner ruling, 2026-10-21: "malformed XPT always fail as an I/O error"). The callers of
+ * {@link ParserXpt#parseLibrary(File, boolean)} declare and catch {@code IOException}; an unchecked
+ * exception from a bad file passed straight through them.
+ *
+ * <p>
+ * The targeted tests each damage one field of a real fixture. The two sweeps damage every byte, and
+ * cut the file at every length, of a three-member fixture: each damaged file must either read
+ * completely - metadata, every lazily decoded header field, every observation - or fail with an
+ * {@code IOException}. Observation reading goes through an {@code Iterator}, which cannot throw a
+ * checked exception, so there an {@link IllegalStateException} whose cause is the
+ * {@code IOException} is the accepted form. The {@code IOException} is an
+ * {@link XptFormatException}, or an {@link EOFException} when the file ends inside a header record.
+ * </p>
+ */
+class ParserXptMalformedInputTest
+{
+
+    private static final int RECORD = 80;
+
+    private static final String NAMESTR_HEADER = "HEADER RECORD*******NAMESTR HEADER RECORD";
+
+    @TempDir
+    Path tmp;
+
+    private static byte[] fixture(String aName) throws IOException
+    {
+        return Files.readAllBytes(new File(System.getProperty("projectBasedir"),
+                "src/test/resources/net/cumba/sasutils/xpt/" + aName).toPath());
+    }
+
+
+    private XptFormatException refused(byte[] aBytes) throws IOException
+    {
+        Path file = tmp.resolve("malformed.xpt");
+        Files.write(file, aBytes);
+        return assertThrows(XptFormatException.class,
+                () -> new ParserXpt().parseLibrary(file.toFile()));
+    }
+
+
+    private LibraryXpt parsed(byte[] aBytes) throws IOException
+    {
+        Path file = tmp.resolve("wellformed.xpt");
+        Files.write(file, aBytes);
+        return new ParserXpt().parseLibrary(file.toFile());
+    }
+
+
+    /** The offset of the first NAMESTR record of the {@code aMember}-th member (0-based). */
+    private static int firstNamestr(byte[] aBytes, int aMember)
+    {
+        String text = new String(aBytes, StandardCharsets.ISO_8859_1);
+        int at = -1;
+        for (int m = 0; m <= aMember; m++)
+        {
+            at = text.indexOf(NAMESTR_HEADER, at + 1);
+        }
+        assertTrue(at >= 0 && at % RECORD == 0, "NAMESTR header of member " + aMember);
+        return at + RECORD;
+    }
+
+
+    private static void putShort(byte[] aBytes, int aAt, int aValue)
+    {
+        aBytes[aAt] = (byte) (aValue >> 8);
+        aBytes[aAt + 1] = (byte) aValue;
+    }
+
+
+    @Test
+    void aFileThatIsNotATransportFileIsRefused() throws IOException
+    {
+        byte[] bytes = "this is not a SAS transport file ".repeat(20)
+                .getBytes(StandardCharsets.US_ASCII);
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("library header"), e.getMessage());
+    }
+
+
+    @Test
+    void aDamagedMemberHeaderRecordIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        String text = new String(bytes, StandardCharsets.ISO_8859_1);
+        int member = text.indexOf("MEMBER  HEADER RECORD");
+        bytes[member] = 'X';
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("member header"), e.getMessage());
+    }
+
+
+    @Test
+    void aVariableCountThatIsNotANumberIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        int header = firstNamestr(bytes, 0) - RECORD;
+        String record = new String(bytes, header, RECORD, StandardCharsets.US_ASCII);
+        // the count is the second 5-digit field after the "!!!!!!!" run
+        int count = header + record.indexOf("!!!!!!!") + 7 + 5;
+        assertEquals("00002", new String(bytes, count, 5, StandardCharsets.US_ASCII));
+        bytes[count + 3] = 'x';
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("variable count"), e.getMessage());
+    }
+
+
+    @Test
+    void aNamestrSizeThatIsNotANumberIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        String text = new String(bytes, 0, 400, StandardCharsets.US_ASCII);
+        int size = text.indexOf("0140  ", text.indexOf("MEMBER  HEADER RECORD"));
+        bytes[size + 2] = 'x';
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("NAMESTR record size"), e.getMessage());
+    }
+
+
+    @Test
+    void aVariableTypeOtherThanNumericOrCharacterIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        putShort(bytes, firstNamestr(bytes, 0), 3);
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("type"), e.getMessage());
+    }
+
+
+    @Test
+    void aNumericVariableLongerThanEightBytesIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        putShort(bytes, firstNamestr(bytes, 0) + 4, 9);
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("length 9"), e.getMessage());
+    }
+
+
+    @Test
+    void aNumericVariableWithoutALengthIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        putShort(bytes, firstNamestr(bytes, 0) + 4, 0);
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("length 0"), e.getMessage());
+    }
+
+
+    @Test
+    void theShortestNumericAndCharacterLengthsAreAccepted() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        putShort(bytes, firstNamestr(bytes, 0) + 4, 1);
+        putShort(bytes, firstNamestr(bytes, 2) + 4, 1);
+
+        LibraryXpt library = parsed(bytes);
+        assertEquals(1, library.getDatasets().get(0).getVariables().get(0).getLength().intValue());
+        assertEquals(1, library.getDatasets().get(2).getVariables().get(0).getLength().intValue());
+    }
+
+
+    @Test
+    void aCharacterVariableWithoutALengthIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        // member THIRD holds one 5-byte character column
+        int namestr = firstNamestr(bytes, 2);
+        assertEquals(2, ((bytes[namestr] & 0xFF) << 8) | (bytes[namestr + 1] & 0xFF));
+        putShort(bytes, namestr + 4, 0);
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("length 0"), e.getMessage());
+    }
+
+
+    @Test
+    void aMemberTimestampThatDoesNotParseIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        Path file = tmp.resolve("good.xpt");
+        Files.write(file, bytes);
+        String created = new ParserXpt().parseLibrary(file.toFile()).getDatasets().get(0).header
+                .getCreatedString();
+        String text = new String(bytes, StandardCharsets.ISO_8859_1);
+        // the member's stamp, not the library header's (the first occurrence)
+        int at = text.indexOf(created, text.indexOf("MEMBER  HEADER RECORD"));
+        bytes[at] = 'x';
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("timestamp"), e.getMessage());
+    }
+
+
+    @Test
+    void aLibraryTimestampThatDoesNotParseIsRefused() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        // record 2 of the library header: SAS, SAS, SASLIB, version, os (8 bytes each), 24 blanks,
+        // then the 16-byte created stamp
+        bytes[RECORD + 64] = 'x';
+
+        IOException e = refused(bytes);
+        assertTrue(e.getMessage().contains("timestamp"), e.getMessage());
+    }
+
+
+    @Test
+    void everySingleByteCorruptionReadsCompletelyOrFailsAsAnIoException() throws IOException
+    {
+        byte[] original = fixture("threemembers_unpadded.xpt");
+        List<String> wrong = new ArrayList<>();
+        int[] refusals =
+        {
+                0
+        };
+        for (int mask : new int[]
+        {
+                0x01, 0x55
+        })
+        {
+            for (int i = 0; i < original.length; i++)
+            {
+                byte[] bytes = original.clone();
+                bytes[i] = (byte) (bytes[i] ^ mask);
+                String failure = readCompletely(bytes, refusals);
+                if (failure != null)
+                {
+                    wrong.add("byte " + i + " ^ 0x" + Integer.toHexString(mask) + ": " + failure);
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), wrong.size() + " corruption(s) escaped as unchecked: "
+                + wrong.subList(0, Math.min(20, wrong.size())));
+        assertTrue(refusals[0] > 0, "no corruption was refused - the sweep tested nothing");
+    }
+
+
+    @Test
+    void everyTruncationReadsCompletelyOrFailsAsAnIoException() throws IOException
+    {
+        byte[] original = fixture("threemembers_unpadded.xpt");
+        List<String> wrong = new ArrayList<>();
+        int[] refusals =
+        {
+                0
+        };
+        for (int length = 0; length < original.length; length++)
+        {
+            String failure = readCompletely(Arrays.copyOf(original, length), refusals);
+            if (failure != null)
+            {
+                wrong.add("length " + length + ": " + failure);
+            }
+        }
+        assertTrue(wrong.isEmpty(), wrong.size() + " truncation(s) escaped as unchecked: "
+                + wrong.subList(0, Math.min(20, wrong.size())));
+        assertTrue(refusals[0] > 0, "no truncation was refused - the sweep tested nothing");
+    }
+
+
+    /**
+     * Reads {@code aBytes} the way a consumer does: the library, every header field that is decoded
+     * on demand, and every observation of every member.
+     *
+     * @return {@code null} when the file read completely or failed with an {@code IOException},
+     *         else what escaped
+     */
+    private @Nullable String readCompletely(byte[] aBytes, int[] aRefusals) throws IOException
+    {
+        Path file = tmp.resolve("damaged.xpt");
+        Files.write(file, aBytes);
+        try
+        {
+            LibraryXpt library = new ParserXpt().parseLibrary(file.toFile(), true);
+            library.getCreated();
+            library.getModified();
+            for (DatasetXpt member : library.getDatasets())
+            {
+                member.getCreated();
+                member.getModified();
+                for (VariableXpt variable : member.getVariables())
+                {
+                    VariableType type = variable.getType();
+                    assertTrue(type == VariableType.NUMERIC || type == VariableType.CHARACTER);
+                }
+                try (Stream<Observation> rows = member.streamObservations(file.toFile()))
+                {
+                    rows.forEach(_ ->
+                    {
+                    });
+                }
+            }
+            return null;
+        }
+        catch (IOException e)
+        {
+            return refusal(e, aRefusals);
+        }
+        catch (IllegalStateException e)
+        {
+            if (e.getCause() instanceof IOException cause)
+            {
+                return refusal(cause, aRefusals);
+            }
+            return e.toString();
+        }
+        catch (RuntimeException e)
+        {
+            return e.toString();
+        }
+    }
+
+
+    private static @Nullable String refusal(IOException aRefusal, int[] aRefusals)
+    {
+        if (aRefusal instanceof XptFormatException || aRefusal instanceof EOFException)
+        {
+            aRefusals[0]++;
+            return null;
+        }
+        return "an IOException that names no malformed input: " + aRefusal;
+    }
+}

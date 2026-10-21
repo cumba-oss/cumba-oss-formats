@@ -2,6 +2,7 @@ package net.cumba.sasutils.xpt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -14,9 +15,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * A member cut off right after its NAMESTR records - no padding, no OBS header - is refused with
- * the parser's own message. The debug peek in front of the OBS-header check used to read 79 bytes
- * unconditionally and failed first, with a bare {@code EOFException}. The file is a real XPT
- * fixture truncated after its 17th namestr.
+ * the parser's own message, as an {@link IOException} (owner ruling 2026-10-21: malformed XPT fails
+ * as an I/O error; it was an {@code IllegalStateException}). The debug peek in front of the
+ * OBS-header check used to read 79 bytes unconditionally and failed first, with a bare
+ * {@code EOFException}. The file is a real XPT fixture truncated after its 17th namestr.
  */
 class ParserXptTruncatedMemberTest
 {
@@ -43,8 +45,8 @@ class ParserXptTruncatedMemberTest
         Path file = tmp.resolve("no-obs-header.xpt");
         Files.write(file, Arrays.copyOf(bytes, end));
 
-        IllegalStateException e = assertThrows(IllegalStateException.class,
+        XptFormatException e = assertThrows(XptFormatException.class,
                 () -> new ParserXpt().parseLibrary(file.toFile()));
-        assertEquals("Observation header not found", e.getMessage());
+        assertTrue(e.getMessage().contains("observation header not found"), e.getMessage());
     }
 }

@@ -94,6 +94,15 @@ None — this module registers no SPI supplier.
 - **Read-only.** No writer and no SAS7BCAT catalog classes are included.
 - The 32- and 64-bit SAS7BDAT layouts are handled by separate packages
   (`bdat.x32` / `bdat.x64`) behind a common abstraction.
+- **Malformed XPT is an I/O error.** Every way the XPT reader detects a
+  malformed or truncated file is an `IOException`: an `XptFormatException`
+  (a header record off its layout, an undecodable header field or timestamp,
+  an impossible NAMESTR type or length, a missing OBS header, a file ending
+  inside an observation), or an `EOFException` when the file ends inside a
+  header record. `ParserXpt.parseLibrary` decodes every header field the model
+  exposes, so a library it returns never fails later on its own metadata. The
+  observation iterator wraps the `IOException` in an `IllegalStateException`
+  (the `Iterator` contract); unwrap its cause.
 - This module knows nothing about `IDataTable`; the adapter to the
   data-table SPI is `cumba-oss-datatable-provider-sas`, in the
   `cumba-oss-datatable` repository.

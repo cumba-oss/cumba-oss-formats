@@ -75,4 +75,5 @@ net/cumba/sasutils/xpt/ParserXpt.java	DERIVED	Derived from theshoeshiner/sas-uti
 net/cumba/sasutils/xpt/VariableXpt.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/xpt/VariableXpt140.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/xpt/XptConstants.java	DERIVED	Derived from theshoeshiner/sas-utils
+net/cumba/sasutils/xpt/XptFormatException.java	ORIGINAL	Added by P300 as part of this module
 net/cumba/sasutils/xpt/XptInputStream.java	DERIVED	Derived from theshoeshiner/sas-utils
