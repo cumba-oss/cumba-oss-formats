@@ -160,7 +160,7 @@ class SasUtilsCoreAccessorTest
         // logback to read it), so every logger is the no-op one.
         assertFalse(LoggerFactory.getLogger(SasConstants.class).isDebugEnabled(),
                 "an SLF4J provider with DEBUG on for SasConstants is on the test classpath");
-        InputStream untouchable = new InputStream()
+        try (InputStream untouchable = new InputStream()
         {
 
             @Override
@@ -182,8 +182,10 @@ class SasUtilsCoreAccessorTest
             {
                 throw new AssertionError("a logging peek marked the stream with DEBUG off");
             }
-        };
-        SasConstants.debugBytes(untouchable, 8);
+        })
+        {
+            SasConstants.debugBytes(untouchable, 8);
+        }
     }
 
 }
