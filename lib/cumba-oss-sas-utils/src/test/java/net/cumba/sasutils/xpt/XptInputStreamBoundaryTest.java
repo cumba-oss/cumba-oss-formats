@@ -227,6 +227,29 @@ class XptInputStreamBoundaryTest
     }
 
 
+    /**
+     * A type that makes the peek longer than one page. The mark limit used to be the page size, so
+     * the read ran past it, BufferedInputStream dropped the mark and reset() failed with "Resetting
+     * to invalid mark" - for any content, matching or not.
+     */
+    @Test
+    void isHeaderWithATypeLongerThanAPageStillPeeks() throws IOException
+    {
+        String type = "T".repeat(2 * PAGE);
+        byte[] data = new byte[4 * PAGE];
+        byte[] header = (XptConstants.HEADER_TAG + type).getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(header, 0, data, 0, header.length);
+        try (XptInputStream in = new XptInputStream(new ByteArrayInputStream(data), PAGE))
+        {
+            assertTrue(in.isHeader(type));
+            assertEquals(0, in.getPosition());
+            assertFalse(in.isHeader("U".repeat(2 * PAGE)));
+            assertEquals(0, in.getPosition());
+            assertEquals('H', in.read());
+        }
+    }
+
+
     @Test
     void isHeaderIsFalseForOtherContent() throws IOException
     {

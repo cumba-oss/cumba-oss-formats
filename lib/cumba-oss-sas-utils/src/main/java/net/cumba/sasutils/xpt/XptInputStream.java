@@ -204,8 +204,8 @@ public class XptInputStream extends BufferedInputStream
 
     /**
      * Tells whether the next bytes are {@link XptConstants#HEADER_TAG} followed by {@code type},
-     * without consuming them: the position is restored by mark/reset, with the page size as the
-     * mark limit.
+     * without consuming them: the position is restored by mark/reset, with the length of the peek
+     * as the mark limit (it was the page size, so a type longer than a page made reset() fail).
      *
      * @param type
      *            the text expected right after the tag, or {@code null} to check the tag alone
@@ -216,8 +216,8 @@ public class XptInputStream extends BufferedInputStream
      */
     public boolean isHeader(@Nullable String type) throws IOException
     {
-        mark(pageSize);
         String string = XptConstants.HEADER_TAG + (type != null ? type : "");
+        mark(string.length());
         byte[] buffer = new byte[string.length()];
         int total = 0;
         while (total < buffer.length)
