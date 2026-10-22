@@ -19,7 +19,9 @@ and column attributes do not fit one subheader each. The program writes 3000 num
 | `wide_4500_p4k` | 28672 (`bufsize=4096`) | the same data over 20 metadata pages (156 and 325 in those fields); each metadata page ends with a pointer SAS marks truncated, and on the first page its offset lands on bytes that read as the column text signature |
 
 The program was run with `out` set to the SAS `WORK` library. The release, host and encoding above are
-read from the files' own headers.
+read from the files' own headers. Those headers also carry the operating system's kernel release
+(`5.14.0-284.30.1`), as every SAS7BDAT header records the OS it was written on; they hold no host name,
+account or path.
 
 | file | md5 of the unpacked file |
 |---|---|
