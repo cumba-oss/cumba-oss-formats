@@ -16,6 +16,7 @@ and column attributes do not fit one subheader each. The program writes 3000 num
 | dataset | page size | what it exercises |
 |---|---|---|
 | `wide_4500` | 131072 | names in two subheaders, attributes in four over two pages, format and label subheaders over four pages, so the row size subheader's two "column count" fields hold 1185 and 1488 |
+| `wide_4500_p4k` | 28672 (`bufsize=4096`) | the same data over 20 metadata pages (156 and 325 in those fields); each metadata page ends with a pointer SAS marks truncated, and on the first page its offset lands on bytes that read as the column text signature |
 
 The program was run with `out` set to the SAS `WORK` library. The release, host and encoding above are
 read from the files' own headers.
@@ -23,6 +24,7 @@ read from the files' own headers.
 | file | md5 of the unpacked file |
 |---|---|
 | `wide_4500.sas7bdat.gz` | `62e3cfcc5962e1145f0f440b993d556c` |
+| `wide_4500_p4k.sas7bdat.gz` | `ae3689bb6e4493e7eb9b9d0b8013608a` |
 | `wide_columns.sas` | `f00fa9bac7952b8b5b88fb04c4b97540` (the program itself) |
 
 This directory exists in two byte-identical copies:

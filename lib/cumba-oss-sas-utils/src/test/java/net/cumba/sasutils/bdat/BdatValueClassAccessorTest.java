@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import net.cumba.sasutils.VariableType;
 import net.cumba.sasutils.bdat.x32.ColumnAttributes32;
@@ -269,10 +270,12 @@ class BdatValueClassAccessorTest
     void getFormatAndLabelSubHeadersYieldsOnePerColumn()
     {
         List<FormatAndLabelSubHeader> headers = ds32.getFormatAndLabelSubHeaders().toList();
-        // SAS wrote one more format-and-label subheader than the file has columns (16 for 15
-        // columns); getVariables() pairs the first getVariableCount() of them with the column
-        // names in order, so the stream's order is what is load-bearing.
-        assertEquals(16, headers.size());
+        // One per column, in column order: getVariables() pairs them with the column names in
+        // order. The page also ends with a 16th pointer, marked truncated (length 0), at the same
+        // offset as the 15th, so its bytes read as the format and label signature; it is not a
+        // subheader and must not be listed (this test used to expect 16, the phantom included).
+        assertEquals(15, headers.size());
+        assertTrue(headers.stream().allMatch(Objects::nonNull), "every listed subheader was read");
         assertEquals("earnings per hour", headers.get(0).getLabel());
         assertEquals("years of education", headers.get(1).getLabel());
     }

@@ -339,7 +339,17 @@ public class ParserBdat implements Parser
                             type = SubHeaderSignature.DATA;
                         }
 
-                        pointer.setSignature(type);
+                        // A pointer marked truncated has no subheader behind it, and its offset
+                        // can land on bytes that read as a signature: on the first page of a
+                        // SAS-written 4500-column file with 28 KiB pages they read as the column
+                        // text signature. Such a pointer gets no signature, as in
+                        // loadPageSubHeaderPointers, so the column text and the format and label
+                        // lists never hold a subheader that was not read (a phantom text
+                        // subheader shifted every later text index by one).
+                        if (pointer.getCompressionType() != CompressionType.TRUNCATED)
+                        {
+                            pointer.setSignature(type);
+                        }
 
                         if (pointer.getCompressionType() == CompressionType.TRUNCATED)
                         {

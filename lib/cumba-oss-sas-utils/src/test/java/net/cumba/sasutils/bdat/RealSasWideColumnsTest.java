@@ -34,6 +34,13 @@ import org.junit.jupiter.params.provider.CsvSource;
  * label subheaders sit on the first and on the second page that carries any (1185 + 1488 in
  * {@code wide_4500}, with 4500 columns); only the column size subheader holds the column count. A
  * reader that takes the sum of the two fields for the column count refuses every such file.
+ *
+ * <p>
+ * {@code wide_4500_p4k} is the same data written with {@code bufsize=4096} (28 KiB pages), so the
+ * metadata spans 20 pages (156 + 325 in the two fields). Each metadata page ends with a subheader
+ * pointer SAS marks truncated; on the first page that pointer's offset lands on bytes that read as
+ * the column text signature. A reader that gives a truncated pointer a signature lists a column
+ * text subheader it never read, and every later text index is off by one.
  */
 class RealSasWideColumnsTest
 {
@@ -49,7 +56,7 @@ class RealSasWideColumnsTest
     @ParameterizedTest
     @CsvSource(
     {
-            "wide_4500, 1185, 1488, 2"
+            "wide_4500, 1185, 1488, 2", "wide_4500_p4k, 156, 325, 2"
     })
     void sasWrittenWideDatasetReadsAsSasDefinedIt(String aName, long aFieldOne, long aFieldTwo,
             int aTextSubHeaders, @TempDir Path aDir)
