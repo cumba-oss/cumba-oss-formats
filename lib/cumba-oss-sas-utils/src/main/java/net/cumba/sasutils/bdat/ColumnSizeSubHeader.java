@@ -13,8 +13,9 @@ package net.cumba.sasutils.bdat;
  * The SAS7BDAT column size subheader (signature {@link SubHeaderSignature#COLUMN_SIZE}), which
  * records the number of columns: a 4-byte integer in a 32-bit file
  * ({@link net.cumba.sasutils.bdat.x32.ColumnSizeSubHeader32}), an 8-byte one in a 64-bit file
- * ({@link net.cumba.sasutils.bdat.x64.ColumnSizeSubHeader64}). {@link ParserBdat} rejects a file
- * whose count here differs from the row size subheader's.
+ * ({@link net.cumba.sasutils.bdat.x64.ColumnSizeSubHeader64}). It is the column count the reader
+ * uses; {@link ParserBdat} rejects a file that does not describe a name, an attributes entry and a
+ * format and label subheader for each of these columns.
  */
 public abstract class ColumnSizeSubHeader extends SubHeader
 {

@@ -418,11 +418,24 @@ public class ParserBdat implements Parser
         LOGGER.debug("dataset strings: comp: {} soft: {} proc: {}", dataset.getCompression(),
                 dataset.getDataSetLabel(), dataset.getCreatorProcess());
 
-        //
-        if (dataset.columnSizeSubHeader.getNumColumns().intValue() != dataset.rowSizeSubHeader
-                .getColumnCount())
+        // The column size subheader holds the column count. The row size subheader's two
+        // "column count" fields are not a split of it: SAS 9.4 stores there how many format and
+        // label subheaders sit on the first and the second page carrying any, so they add up to
+        // the column count only while those subheaders fit on two pages (a SAS-written 4500-column
+        // file stores 1185 + 1488). Comparing against their sum refused every wider file. What
+        // getVariables() needs is a name, an attributes entry and a format and label subheader
+        // for every column.
+        long columns = dataset.getColumnCount();
+        long names = dataset.columnNamesSubHeader == null ? 0
+                : dataset.columnNamesSubHeader.getColumnNames().size();
+        long attributes = dataset.columnAttributesSubHeader == null ? 0
+                : dataset.columnAttributesSubHeader.getColumnAttributes().size();
+        long formatsAndLabels = dataset.getFormatAndLabelSubHeaders().count();
+        if (names < columns || attributes < columns || formatsAndLabels < columns)
         {
-            throw new IllegalArgumentException("Column Count Mismatch");
+            throw new IllegalArgumentException("Column Count Mismatch: " + columns
+                    + " columns, but " + names + " names, " + attributes + " attributes and "
+                    + formatsAndLabels + " formats and labels");
         }
 
         return dataset;

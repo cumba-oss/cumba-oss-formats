@@ -572,7 +572,6 @@ class BdatValueClassAccessorTest
     void rowSizeSubHeaderReportsTheCountsOfThe32BitFixture()
     {
         RowSizeSubHeader32 rs = (RowSizeSubHeader32) subHeader(ds32, RowSizeSubHeader.class);
-        assertEquals(Long.valueOf(15), rs.getColumnCount());
         assertEquals(Long.valueOf(15), rs.getColumnCountP1());
         assertEquals(Long.valueOf(0), rs.getColumnCountP2());
         assertEquals(Long.valueOf(4733), rs.getRowCount());
@@ -592,9 +591,6 @@ class BdatValueClassAccessorTest
     void rowSizeSubHeaderReportsTheCountsOfThe64BitFixture()
     {
         RowSizeSubHeader64 rs = (RowSizeSubHeader64) subHeader(ds64, RowSizeSubHeader.class);
-        // getColumnCount() is not overridden on the 64-bit struct, so this exercises the base
-        // implementation's P1 + P2 sum.
-        assertEquals(Long.valueOf(11), rs.getColumnCount());
         assertEquals(Long.valueOf(11), rs.getColumnCountP1());
         assertEquals(Long.valueOf(0), rs.getColumnCountP2());
         assertEquals(Long.valueOf(0), rs.getDeletedRowCount());

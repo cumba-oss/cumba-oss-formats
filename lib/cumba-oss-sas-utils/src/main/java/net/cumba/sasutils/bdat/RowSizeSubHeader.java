@@ -18,11 +18,12 @@ import org.thshsh.struct.TokenType;
 // hence the Init suppression.
 /**
  * The SAS7BDAT row size subheader (signature {@link SubHeaderSignature#ROW_SIZE}): the
- * dataset-level counts (row length, row count, deleted-row count, column count, page size, rows per
- * mixed page, page counts) and the offsets and lengths of the dataset label, creator software,
- * creator process and compression-method text in the first column text subheader. Its integer
- * fields are 4 bytes wide in a 32-bit file ({@link net.cumba.sasutils.bdat.x32.RowSizeSubHeader32})
- * and 8 in a 64-bit file ({@link net.cumba.sasutils.bdat.x64.RowSizeSubHeader64}).
+ * dataset-level counts (row length, row count, deleted-row count, page size, rows per mixed page,
+ * page counts, format and label subheaders on the first two pages carrying them) and the offsets
+ * and lengths of the dataset label, creator software, creator process and compression-method text
+ * in the first column text subheader. Its integer fields are 4 bytes wide in a 32-bit file
+ * ({@link net.cumba.sasutils.bdat.x32.RowSizeSubHeader32}) and 8 in a 64-bit file
+ * ({@link net.cumba.sasutils.bdat.x64.RowSizeSubHeader64}).
  */
 @SuppressWarnings("NullAway.Init")
 public abstract class RowSizeSubHeader extends SubHeader
@@ -425,19 +426,22 @@ public abstract class RowSizeSubHeader extends SubHeader
 
 
     /**
-     * The first of the two column-count fields; the column count is their sum
-     * ({@link #getColumnCount()}).
+     * The first of the two fields readers have called column counts. They are not a split of the
+     * column count (that is {@link ColumnSizeSubHeader#getNumColumns()}): in files SAS 9.4 wrote,
+     * this one is the number of format and label subheaders on the first page that carries any, and
+     * {@link #getColumnCountP2()} the number on the second. Their sum is the column count only
+     * while those subheaders fit on two pages.
      *
-     * @return the first column-count field
+     * @return the first field
      */
     public abstract Long getColumnCountP1();
 
 
     /**
-     * The second of the two column-count fields; the column count is their sum
-     * ({@link #getColumnCount()}).
+     * The second of the two fields readers have called column counts; see
+     * {@link #getColumnCountP1()}.
      *
-     * @return the second column-count field
+     * @return the second field
      */
     public abstract Long getColumnCountP2();
 
@@ -492,16 +496,5 @@ public abstract class RowSizeSubHeader extends SubHeader
      * @return the stored page count
      */
     public abstract Long getPageCount();
-
-
-    /**
-     * The number of columns: {@link #getColumnCountP1()} plus {@link #getColumnCountP2()}.
-     *
-     * @return the column count
-     */
-    public Long getColumnCount()
-    {
-        return getColumnCountP1() + getColumnCountP2();
-    }
 
 }

@@ -148,20 +148,19 @@ public class DatasetBdat extends Dataset
 
 
     /**
-     * The number of columns, as the row size subheader records it (the sum of its two column-count
-     * fields).
+     * The number of columns, as the column size subheader records it.
      *
      * @return the column count
      * @throws IllegalStateException
-     *             if the row size subheader has not been parsed yet
+     *             if the column size subheader has not been parsed yet
      */
     public Long getColumnCount()
     {
-        if (rowSizeSubHeader == null)
+        if (columnSizeSubHeader == null)
         {
             throw new IllegalStateException("Dataset metadata not yet parsed");
         }
-        return rowSizeSubHeader.getColumnCount();
+        return columnSizeSubHeader.getNumColumns();
     }
 
 
@@ -258,7 +257,7 @@ public class DatasetBdat extends Dataset
      */
     public Long getVariableCount()
     {
-        return rowSizeSubHeader.getColumnCount();
+        return columnSizeSubHeader.getNumColumns();
     }
 
 

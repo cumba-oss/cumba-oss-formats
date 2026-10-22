@@ -708,7 +708,6 @@ class HeaderStructTest
         assertEquals(2L, sh.getDeletedRowCount());
         assertEquals(5L, sh.getColumnCountP1());
         assertEquals(0L, sh.getColumnCountP2());
-        assertEquals(5L, sh.getColumnCount());
         assertEquals(8192L, sh.getPageSize());
         assertEquals(3L, sh.getMixedPageRowCount());
         assertEquals(1, sh.getPageSequence().intValue());
@@ -833,7 +832,6 @@ class HeaderStructTest
         assertEquals(0L, sh.getDeletedRowCount());
         assertEquals(10L, sh.getColumnCountP1());
         assertEquals(0L, sh.getColumnCountP2());
-        assertEquals(10L, sh.getColumnCount());
         assertEquals(65536L, sh.getPageSize());
         assertEquals(8L, sh.getMixedPageRowCount());
         assertEquals(1, sh.getPageSequence().intValue());

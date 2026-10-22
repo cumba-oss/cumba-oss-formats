@@ -127,13 +127,6 @@ public class RowSizeSubHeader32 extends RowSizeSubHeader
     public byte[] unknown13;
 
     @Override
-    public Long getColumnCount()
-    {
-        return (long) columnCountP1 + columnCountP2;
-    }
-
-
-    @Override
     public Long getColumnCountP1()
     {
         return columnCountP1.longValue();
