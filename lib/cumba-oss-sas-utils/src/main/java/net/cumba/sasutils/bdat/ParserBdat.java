@@ -373,27 +373,7 @@ public class ParserBdat implements Parser
                             if (type != SubHeaderSignature.DATA)
                             {
 
-                                switch (type)
-                                {
-                                case COLUMN_ATTRIBUTES -> processColumnAttributesSubHeader(dataset,
-                                        page, pointer, pageStream);
-                                case COLUMN_NAME -> processColumnNameSubHeader(dataset, page,
-                                        pointer, pageStream);
-                                case STRING -> processTextSubHeader(dataset, page, pointer,
-                                        pageStream);
-                                case COLUMN_SIZE -> processColumnCountSubHeader(dataset, page,
-                                        pointer, pageStream);
-                                case ROW_SIZE -> processRowSizeSubHeader(dataset, page, pointer,
-                                        pageStream);
-                                case FORMAT_AND_LABEL -> processFormatAndLabelSubHeader(dataset,
-                                        page, pointer, pageStream);
-                                case SUB_HEADER_COUNT, COLUMN_LIST ->
-                                {
-                                    /* no-op */ }
-                                default ->
-                                {
-                                    /* no-op */ }
-                                }
+                                processMetadataSubHeader(type, dataset, page, pointer, pageStream);
                             }
 
                         }
@@ -434,7 +414,12 @@ public class ParserBdat implements Parser
         // the column count only while those subheaders fit on two pages (a SAS-written 4500-column
         // file stores 1185 + 1488). Comparing against their sum refused every wider file. What
         // getVariables() needs is a name, an attributes entry and a format and label subheader
-        // for every column.
+        // for every column. A file with no column size subheader records no column count at all.
+        if (dataset.columnSizeSubHeader == null)
+        {
+            throw new IllegalArgumentException(
+                    "No column size subheader: the file does not record its column count");
+        }
         long columns = dataset.getColumnCount();
         long names = dataset.columnNamesSubHeader == null ? 0
                 : dataset.columnNamesSubHeader.getColumnNames().size();
@@ -449,6 +434,39 @@ public class ParserBdat implements Parser
         }
 
         return dataset;
+    }
+
+
+    /**
+     * Processes one metadata subheader by its kind.
+     *
+     * <p>
+     * ⚠ A method of its own on purpose: Pitest's enum-switch filter ({@code feswitch}, 1.30.1)
+     * dropped every mutant from an enum {@code switch} to the end of the method that holds it.
+     * Inline in {@code parseDatasetImpl} that blinded the rest of the metadata pass, including the
+     * column count check.
+     * </p>
+     */
+    private static void processMetadataSubHeader(SubHeaderSignature aType, DatasetBdat aDataset,
+            Page aPage, SubHeaderPointer aPointer, SeekableByteArrayInputStream aStream)
+        throws IOException
+    {
+        switch (aType)
+        {
+        case COLUMN_ATTRIBUTES -> processColumnAttributesSubHeader(aDataset, aPage, aPointer,
+                aStream);
+        case COLUMN_NAME -> processColumnNameSubHeader(aDataset, aPage, aPointer, aStream);
+        case STRING -> processTextSubHeader(aDataset, aPage, aPointer, aStream);
+        case COLUMN_SIZE -> processColumnCountSubHeader(aDataset, aPage, aPointer, aStream);
+        case ROW_SIZE -> processRowSizeSubHeader(aDataset, aPage, aPointer, aStream);
+        case FORMAT_AND_LABEL -> processFormatAndLabelSubHeader(aDataset, aPage, aPointer, aStream);
+        case SUB_HEADER_COUNT, COLUMN_LIST ->
+        {
+            /* no-op */ }
+        default ->
+        {
+            /* no-op */ }
+        }
     }
 
 
