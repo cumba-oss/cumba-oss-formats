@@ -61,7 +61,7 @@
         <pitest.mutation.target>91</pitest.mutation.target>
         <pitest.coverage.target>94</pitest.coverage.target>
         <pitest.test.strength.target>92</pitest.test.strength.target>
-        <jacoco.line.coverage>0.93</jacoco.line.coverage>
+        <jacoco.line.coverage>0.94</jacoco.line.coverage>
     </properties>
 
     <dependencies>
