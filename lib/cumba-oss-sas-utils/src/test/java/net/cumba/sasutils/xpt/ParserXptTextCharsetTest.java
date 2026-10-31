@@ -146,6 +146,40 @@ class ParserXptTextCharsetTest
 
 
     @Test
+    void aLabelCutInsideACharacterSaysItWasProbablyTruncated() throws IOException
+    {
+        byte[] bytes = fixture();
+        // "Dose " + the first two bytes of U+2026 (E2 80 A6), then the field's blank padding
+        put(bytes, thirdTxtNamestr(bytes) + 16, new byte[]
+        {
+                0x44, 0x6F, 0x73, 0x65, 0x20, (byte) 0xE2, (byte) 0x80
+        });
+
+        LibraryXpt library = new ParserXpt().parseLibrary(write(bytes), true,
+                StandardCharsets.UTF_8);
+
+        String defect = member(library, 2).getDefect();
+        assertNotNull(defect);
+        assertTrue(defect.contains("E2 80") && defect.contains("probably truncated"), defect);
+    }
+
+
+    @Test
+    void aLabelInAnotherCharsetGetsNoTruncationHint() throws IOException
+    {
+        byte[] bytes = fixture();
+        // Größe in windows-1252: F6 starts no UTF-8 character, so it is no cut one
+        put(bytes, thirdTxtNamestr(bytes) + 16, GROESSE_1252);
+
+        LibraryXpt library = new ParserXpt().parseLibrary(write(bytes), true,
+                StandardCharsets.UTF_8);
+
+        String defect = String.valueOf(member(library, 2).getDefect());
+        assertTrue(defect.contains("F6") && !defect.contains("truncated"), defect);
+    }
+
+
+    @Test
     void theOldOverloadsDecodeTheLabelsAsUtf8() throws IOException
     {
         byte[] bytes = fixture();

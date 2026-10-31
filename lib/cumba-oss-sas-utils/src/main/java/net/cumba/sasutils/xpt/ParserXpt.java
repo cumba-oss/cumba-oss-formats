@@ -397,7 +397,8 @@ public class ParserXpt implements Parser
     {
         return new XptFormatException(aWhere + ": " + aField + " cannot be decoded with charset "
                 + aCharset.name() + " (bytes " + aCause.getHexBytes() + " at byte "
-                + (aCause.getByteOffset() + 1) + " of the field)", aCause);
+                + (aCause.getByteOffset() + 1) + " of the field)."
+                + StrictText.truncationHint(aCause), aCause);
     }
 
 
