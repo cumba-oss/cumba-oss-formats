@@ -465,12 +465,14 @@ public class DatasetBdat extends Dataset
             }
             catch (TextDecodingException e)
             {
-                throw new UncheckedIOException(new TextDecodingException(
+                TextDecodingException named = new TextDecodingException(
                         "the metadata text at text subheader " + index + ", offset " + start
                                 + ", length " + length + " cannot be decoded with charset "
                                 + aCharset.name() + " (bytes " + e.getHexBytes() + " at byte "
                                 + (e.getByteOffset() + 1) + ")",
-                        e.getByteOffset(), e.getHexBytes(), e.isAtEnd(), aCharset));
+                        e.getByteOffset(), e.getHexBytes(), e.isAtEnd(), aCharset);
+                named.initCause(e);
+                throw new UncheckedIOException(named);
             }
             // NUL is padding, not text. Three of the bundled fixtures store the dataset label as
             // "Written by SAS\0\0" and one stores the creator process as "ids\0": those writers
