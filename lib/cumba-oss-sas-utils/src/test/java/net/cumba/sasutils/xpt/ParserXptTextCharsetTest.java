@@ -238,6 +238,37 @@ class ParserXptTextCharsetTest
 
 
     @Test
+    void aNonAsciiByteInAFormatOrInformatNameIsADefectUnderEveryCharset() throws IOException
+    {
+        // TS-140 NAMESTR: nform at offset 56, niform at offset 72 (8 bytes each)
+        for (int field : new int[]
+        {
+                56, 72
+        })
+        {
+            byte[] bytes = fixture();
+            put(bytes, thirdTxtNamestr(bytes) + field, new byte[]
+            {
+                    0x44, (byte) 0xC9, 0x43
+            });
+            File file = write(bytes);
+            String expected = field == 56 ? "the format name" : "the informat name";
+
+            for (Charset charset : List.of(StandardCharsets.UTF_8, WINDOWS_1252,
+                    StandardCharsets.ISO_8859_1))
+            {
+                LibraryXpt library = new ParserXpt().parseLibrary(file, true, charset);
+                String defect = member(library, 2).getDefect();
+                assertNotNull(defect, expected + " / " + charset.name());
+                assertTrue(defect.contains(expected) && defect.contains("TXT")
+                        && defect.contains("C9") && defect.contains("at byte 2"), defect);
+                assertNull(member(library, 0).getDefect(), charset.name());
+            }
+        }
+    }
+
+
+    @Test
     void aNonAsciiByteInTheDatasetNameIsADefectAndTheNameKeepsItsBytes() throws IOException
     {
         byte[] bytes = fixture();
