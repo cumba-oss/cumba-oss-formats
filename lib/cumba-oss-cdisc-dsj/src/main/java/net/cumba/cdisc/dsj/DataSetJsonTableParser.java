@@ -6,14 +6,18 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.System.Logger.Level;
 import java.math.BigInteger;
 import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.ArrayList;
@@ -21,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
@@ -139,28 +144,87 @@ public class DataSetJsonTableParser
      */
     public void parseDataSet(@NonNull URL aURL) throws IOException
     {
-        // Not aURL.openStream(): for a jar: URL (a file inside a zip) that leaves the archive in
-        // JarURLConnection's JVM-wide cache after close -- locked on Windows, and a replaced zip
-        // re-read with its OLD content (PLAN-jar-url-stream-cache, owner Q1). Over HTTP the
-        // server is asked for gzip and a gzip-encoded body is decoded
-        // (PLAN-testdata-hosting-gzip B2). The rest of the stack does both in
-        // URIHelper.openStream; this module deliberately has no net.cumba dependency, so they are
-        // inline here and mirror it.
+        try (InputStream in = openStream(aURL, Path::of))
+        {
+            parseDataSet(in);
+        }
+    }
+
+
+    /**
+     * Visible for tests: opens {@code aURL} as {@code URIHelper.openStream} in {@code cumba-help}
+     * opens a URI - this module deliberately has no net.cumba dependency, so the steps are inline
+     * here and mirror it. A {@code file:} URL with a host (a Windows UNC path,
+     * {@code \\HOST\share\x}) is read through {@code aResolver} (the public form passes
+     * {@code Path::of}), its fragment dropped first and a missing file reported as
+     * {@code "<path> (not found)"} (PLAN-file-uri-unc-access FU1b); every other URL keeps the
+     * {@code URLConnection} route. That route never caches (a {@code jar:} URL left the archive in
+     * {@code JarURLConnection}'s JVM-wide cache after close - locked on Windows, and a replaced zip
+     * re-read with its OLD content; PLAN-jar-url-stream-cache, owner Q1), and over HTTP asks for
+     * gzip and decodes a gzip-encoded body (PLAN-testdata-hosting-gzip B2).
+     *
+     * @param aURL
+     *            the URL to open.
+     * @param aResolver
+     *            maps a host {@code file:} URI, fragment-free, to its path; an
+     *            {@link IllegalArgumentException} keeps the {@code URLConnection} route.
+     * @return the stream, the caller's to close.
+     * @throws IOException
+     *             if the URL cannot be opened.
+     */
+    static InputStream openStream(URL aURL, Function<URI, Path> aResolver) throws IOException
+    {
+        Path hostPath = hostPath(aURL, aResolver);
+        if (hostPath != null)
+        {
+            try
+            {
+                return Files.newInputStream(hostPath);
+            }
+            catch (NoSuchFileException e)
+            {
+                FileNotFoundException notFound = new FileNotFoundException(
+                        hostPath + " (not found)");
+                notFound.initCause(e);
+                throw notFound;
+            }
+        }
         URLConnection connection = aURL.openConnection();
         connection.setUseCaches(false);
-        InputStream body;
         if (connection instanceof HttpURLConnection http)
         {
             http.setRequestProperty("Accept-Encoding", "gzip");
-            body = decode(http.getInputStream(), http.getContentEncoding());
+            return decode(http.getInputStream(), http.getContentEncoding());
         }
-        else
+        return connection.getInputStream();
+    }
+
+
+    /**
+     * The path of a {@code file:} URL with a host, or {@code null} when the URL takes the
+     * {@code URLConnection} route: not {@code file:}, no host, not a valid URI, or a host
+     * {@code aResolver} refuses ({@code Path.of} throws {@link IllegalArgumentException} for every
+     * host off Windows, and for some forms on it).
+     */
+    private static @Nullable Path hostPath(URL aURL, Function<URI, Path> aResolver)
+    {
+        String authority = aURL.getAuthority();
+        if (!"file".equalsIgnoreCase(aURL.getProtocol()) || authority == null
+                || authority.isEmpty())
         {
-            body = connection.getInputStream();
+            return null;
         }
-        try (InputStream in = body)
+        try
         {
-            parseDataSet(in);
+            URI uri = aURL.toURI();
+            URI bare = uri.getFragment() == null ? uri
+                    : new URI(uri.getScheme(), uri.getAuthority(), uri.getPath(), uri.getQuery(),
+                            null);
+            return aResolver.apply(bare);
+        }
+        catch (URISyntaxException | IllegalArgumentException e)
+        {
+            return null;
         }
     }
 
