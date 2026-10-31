@@ -41,6 +41,7 @@ class StrictTextTest
         assertTrue(e.isAtEnd());
         assertEquals("E2 80", e.getHexBytes());
         assertEquals(1, e.getByteOffset());
+        assertEquals("bytes E2 80 at byte 2 cannot be decoded with charset UTF-8", e.getMessage());
         assertTrue(StrictText.truncationHint(e).contains("probably truncated"),
                 StrictText.truncationHint(e));
     }

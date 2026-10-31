@@ -90,8 +90,9 @@ public final class StrictText
         CharsetDecoder decoder = aCharset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
         ByteBuffer in = ByteBuffer.wrap(aBytes, aAt, aEnd - aAt);
-        CharBuffer out = CharBuffer
-                .allocate((int) Math.ceil((aEnd - aAt) * (double) decoder.maxCharsPerByte()) + 1);
+        // Room for one character (a surrogate pair): any character decoded moves the position,
+        // which already answers NONE.
+        CharBuffer out = CharBuffer.allocate(2);
         CoderResult result = decoder.decode(in, out, false);
         if (!result.isUnderflow() || in.position() != aAt || !in.hasRemaining())
         {

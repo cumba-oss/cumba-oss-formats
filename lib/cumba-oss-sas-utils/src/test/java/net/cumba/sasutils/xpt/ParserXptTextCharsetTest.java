@@ -160,7 +160,8 @@ class ParserXptTextCharsetTest
 
         String defect = member(library, 2).getDefect();
         assertNotNull(defect);
-        assertTrue(defect.contains("E2 80") && defect.contains("probably truncated"), defect);
+        assertTrue(defect.contains("E2 80 at byte 6 of the field")
+                && defect.contains("probably truncated"), defect);
     }
 
 
