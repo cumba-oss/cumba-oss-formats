@@ -2,6 +2,7 @@ package net.cumba.sasutils.bdat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -123,15 +124,19 @@ class DatasetBdatTextCharsetTest
     @Test
     void theCompressionAndCreatorStringsIgnoreTheOverride() throws IOException
     {
-        DatasetBdat gbk = parse(fixture("encoding/chinese_column_works.sas7bdat"));
-        String creator = String.valueOf(gbk.getCreatorProcess().orElse(null));
-        String compression = String.valueOf(gbk.getCompression().orElse(null));
+        // a CHAR-compressed file, so both literals are present
+        DatasetBdat chr = parse(fixture("abcd_char.sas7bdat"));
+        String creator = chr.getCreatorProcess().orElseThrow();
+        String compression = chr.getCompression().orElseThrow();
+        String name = chr.getVariables().get(0).getName();
 
-        // US-ASCII cannot decode the name, yet the ASCII literals still read the same
-        gbk.setTextCharset(StandardCharsets.US_ASCII);
+        // EBCDIC decodes every byte, and ASCII letters into other characters: an override that
+        // reached the literals would change them (US-ASCII would not - it reads them as ASCII)
+        chr.setTextCharset(Charset.forName("IBM037"));
 
-        assertEquals(creator, String.valueOf(gbk.getCreatorProcess().orElse(null)));
-        assertEquals(compression, String.valueOf(gbk.getCompression().orElse(null)));
-        nameFailure(gbk);
+        assertEquals(creator, chr.getCreatorProcess().orElseThrow());
+        assertEquals(compression, chr.getCompression().orElseThrow());
+        assertNotEquals(name, chr.getVariables().get(0).getName(),
+                "the override does reach the metadata text");
     }
 }
