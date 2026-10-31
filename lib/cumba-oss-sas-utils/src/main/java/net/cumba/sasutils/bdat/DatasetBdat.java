@@ -470,7 +470,7 @@ public class DatasetBdat extends Dataset
                                 + ", length " + length + " cannot be decoded with charset "
                                 + aCharset.name() + " (bytes " + e.getHexBytes() + " at byte "
                                 + (e.getByteOffset() + 1) + ")",
-                        e.getByteOffset(), e.getHexBytes(), e.isAtEnd(), aCharset);
+                        e.getByteOffset(), e.getHexBytes(), e.getTruncation(), aCharset);
                 named.initCause(e);
                 throw new UncheckedIOException(named);
             }

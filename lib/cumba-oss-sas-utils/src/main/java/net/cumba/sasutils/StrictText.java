@@ -17,9 +17,11 @@ import java.util.Locale;
 /**
  * Decodes metadata text of a SAS file strictly: bytes the charset cannot decode (malformed or
  * unmappable input) are reported as a {@link TextDecodingException}, never replaced by U+FFFD. A
- * byte sequence cut off at the end of the text is malformed like any other (owner ruling XU-Q8).
- * Used for the XPT labels ({@code ParserXpt}) and the SAS7BDAT metadata strings
- * ({@code DatasetBdat}); the character VALUES are decoded by the datatable provider.
+ * byte sequence cut off at the end of the text is malformed like any other (owner ruling XU-Q8);
+ * the exception says whether the text plausibly ends inside a cut character
+ * ({@link TextDecodingException.Truncation}). Used for the XPT labels ({@code ParserXpt}) and the
+ * SAS7BDAT metadata strings ({@code DatasetBdat}); the character VALUES are decoded by the
+ * datatable provider.
  */
 public final class StrictText
 {
@@ -67,10 +69,59 @@ public final class StrictText
             int end = aOffset + aLength;
             throw new TextDecodingException(at - aOffset,
                     hex(aBytes, at, Math.min(result.length(), end - at)),
-                    at + result.length() >= end, aCharset);
+                    result.isMalformed() ? truncation(aBytes, at, end, aCharset)
+                            : TextDecodingException.Truncation.NONE,
+                    aCharset);
         }
         out.flip();
         return out.toString();
+    }
+
+
+    /**
+     * Whether the bytes from {@code aAt} to {@code aEnd} (where a malformed sequence was reported)
+     * are a valid but unfinished character: the charset, told more input may follow, consumes none
+     * of them and asks for more. A byte that cannot start a character ({@code 92} in UTF-8, any
+     * byte of 0x80 or above in US-ASCII) is malformed either way and is no truncation.
+     */
+    static TextDecodingException.Truncation truncation(byte[] aBytes, int aAt, int aEnd,
+            Charset aCharset)
+    {
+        CharsetDecoder decoder = aCharset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        ByteBuffer in = ByteBuffer.wrap(aBytes, aAt, aEnd - aAt);
+        CharBuffer out = CharBuffer
+                .allocate((int) Math.ceil((aEnd - aAt) * (double) decoder.maxCharsPerByte()) + 1);
+        CoderResult result = decoder.decode(in, out, false);
+        if (!result.isUnderflow() || in.position() != aAt || !in.hasRemaining())
+        {
+            return TextDecodingException.Truncation.NONE;
+        }
+        return in.remaining() == 1 ? TextDecodingException.Truncation.LEAD_BYTE
+                : TextDecodingException.Truncation.CUT;
+    }
+
+
+    /**
+     * The sentence a message adds for a {@link TextDecodingException.Truncation}, with a leading
+     * space, or the empty string for {@link TextDecodingException.Truncation#NONE}.
+     *
+     * @param aCause
+     *            the decoding failure
+     * @return the hint, for example
+     *         {@code " The value ends inside a multi-byte character - it was probably truncated by
+     *         the program that wrote the file."}
+     */
+    public static String truncationHint(TextDecodingException aCause)
+    {
+        return switch (aCause.getTruncation())
+        {
+        case CUT -> " The value ends inside a multi-byte character - it was probably truncated"
+                + " by the program that wrote the file.";
+        case LEAD_BYTE -> " The value ends with the first byte of a multi-byte character - it may"
+                + " have been truncated, or the charset is wrong.";
+        case NONE -> "";
+        };
     }
 
 
