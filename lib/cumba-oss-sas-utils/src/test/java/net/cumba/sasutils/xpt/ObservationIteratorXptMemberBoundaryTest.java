@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -146,7 +147,8 @@ class ObservationIteratorXptMemberBoundaryTest
         DatasetXpt ds = mockDataset(XptConstants.HEADER_TAG.length());
         byte[] data = concat(fill(XptConstants.HEADER_TAG.length(), 'A'), tag());
 
-        assertEquals(1, drain(new ObservationIteratorXpt(ds, new ByteArrayInputStream(data))));
+        assertEquals(1, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data))));
     }
 
 
@@ -158,7 +160,8 @@ class ObservationIteratorXptMemberBoundaryTest
         DatasetXpt ds = mockDataset(25);
         byte[] data = concat(fill(25, 'A'), fill(5, ' '), tag());
 
-        assertEquals(1, drain(new ObservationIteratorXpt(ds, new ByteArrayInputStream(data))));
+        assertEquals(1, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data))));
     }
 
 
@@ -170,7 +173,8 @@ class ObservationIteratorXptMemberBoundaryTest
         DatasetXpt ds = mockDataset(30);
         byte[] data = concat(fill(30, 'A'), fill(20, ' '), tag(), fill(60, ' '));
 
-        assertEquals(1, drain(new ObservationIteratorXpt(ds, new ByteArrayInputStream(data))));
+        assertEquals(1, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data))));
     }
 
 
@@ -184,7 +188,7 @@ class ObservationIteratorXptMemberBoundaryTest
         byte[] lookalike = "HEADER RECORD**HELLO12345".getBytes(ISO_8859_1);
         assertEquals(25, lookalike.length);
 
-        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds,
+        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(concat(fill(25, 'A'), lookalike)));
         assertEquals(2, drain(iter), "a tag look-alike is data, not a header");
     }
@@ -200,7 +204,7 @@ class ObservationIteratorXptMemberBoundaryTest
         byte[] data = concat(fill(30, 'A'), fill(20, ' '), "HEADER REC".getBytes(ISO_8859_1),
                 fill(30, 'B'));
 
-        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds,
+        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data));
         List<String> values = new ArrayList<>();
         while (iter.hasNext())
@@ -224,7 +228,7 @@ class ObservationIteratorXptMemberBoundaryTest
         DatasetXpt ds = mockDataset(30);
         byte[] data = concat(fill(30, 'A'), fill(20, ' '), tag(), fill(60, ' '));
 
-        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds,
+        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data));
         assertEquals(1, drain(iter));
 
@@ -245,7 +249,8 @@ class ObservationIteratorXptMemberBoundaryTest
         DatasetXpt ds = mockDataset(30);
         byte[] data = concat(fill(30, 'A'), fill(50, ' '));
 
-        assertEquals(1, drain(new ObservationIteratorXpt(ds, new ByteArrayInputStream(data))));
+        assertEquals(1, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data))));
     }
 
 
@@ -258,7 +263,7 @@ class ObservationIteratorXptMemberBoundaryTest
         DatasetXpt ds = mockDataset(30);
         byte[] data = concat(fill(30, 'A'), fill(12, 'B'));
 
-        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds,
+        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data));
         assertNotNull(iter.next());
         IllegalStateException e = assertThrows(IllegalStateException.class, iter::hasNext);

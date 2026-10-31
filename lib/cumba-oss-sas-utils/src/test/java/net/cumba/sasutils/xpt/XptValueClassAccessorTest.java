@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -177,7 +178,8 @@ class XptValueClassAccessorTest
         List<List<Object>> nativeRows = new ArrayList<>();
         try (RandomAccessFileInputStream is = twoTables.getRandomAccessFileInputStream())
         {
-            ObservationIteratorXpt it = new ObservationIteratorXpt(air, is);
+            ObservationIteratorXpt it = new ObservationIteratorXpt(air, StandardCharsets.US_ASCII,
+                    is);
             while (it.hasNext())
             {
                 nativeRows.add(new ArrayList<>(it.nextNative()));
@@ -187,7 +189,8 @@ class XptValueClassAccessorTest
         List<List<Object>> observationRows = new ArrayList<>();
         try (RandomAccessFileInputStream is = twoTables.getRandomAccessFileInputStream())
         {
-            ObservationIteratorXpt it = new ObservationIteratorXpt(air, is);
+            ObservationIteratorXpt it = new ObservationIteratorXpt(air, StandardCharsets.US_ASCII,
+                    is);
             while (it.hasNext())
             {
                 Observation observation = it.next();
@@ -210,7 +213,8 @@ class XptValueClassAccessorTest
         DatasetXpt class1 = twoTables.getDatasets().get(1);
         try (RandomAccessFileInputStream is = twoTables.getRandomAccessFileInputStream())
         {
-            ObservationIteratorXpt it = new ObservationIteratorXpt(class1, is);
+            ObservationIteratorXpt it = new ObservationIteratorXpt(class1,
+                    StandardCharsets.US_ASCII, is);
             List<Object> row = it.nextNative();
             assertEquals(5, row.size());
             assertTrue(row.get(0) instanceof String, "NAME is a character column");
@@ -224,7 +228,8 @@ class XptValueClassAccessorTest
     {
         try (RandomAccessFileInputStream is = twoTables.getRandomAccessFileInputStream())
         {
-            ObservationIteratorXpt it = new ObservationIteratorXpt(air, is);
+            ObservationIteratorXpt it = new ObservationIteratorXpt(air, StandardCharsets.US_ASCII,
+                    is);
             while (it.hasNext())
             {
                 it.nextNative();

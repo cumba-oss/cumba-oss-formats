@@ -25,7 +25,7 @@ import org.thshsh.struct.TokenType;
 // @StructToken fields are populated by the org.thshsh.struct deserialiser after construction, so
 // the default constructor does not initialise them — hence the Init suppression.
 @SuppressWarnings("NullAway.Init")
-@StructEntity(charset = LibraryXpt.METADATA_CHARSET_NAME, trimAndPad = true)
+@StructEntity(charset = LibraryXpt.METADATA_TEXT_CHARSET_NAME, trimAndPad = true)
 public class DatasetHeaderXpt
 {
 

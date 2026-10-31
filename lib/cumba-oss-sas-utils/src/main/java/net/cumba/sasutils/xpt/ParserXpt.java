@@ -11,6 +11,13 @@ package net.cumba.sasutils.xpt;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CoderResult;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -40,6 +47,14 @@ import org.thshsh.struct.Struct;
  * type is decoded once here, so a member without a defect never fails later on its own metadata. A
  * header timestamp that does not parse is no failure: the model reports it as absent (the SAS7BDAT
  * reader's rule for a timestamp that is no date-time).
+ * <p>
+ * XPT records no encoding. The text of the member headers and NAMESTR records is read
+ * byte-preserving ({@link LibraryXpt#METADATA_TEXT_CHARSET_NAME}) and then checked here: the
+ * dataset label and the variable labels are decoded with the caller's charset
+ * ({@link #parseLibrary(File, boolean, Charset)}), strictly, and the dataset, variable, format and
+ * informat names must be ASCII (the transport version 5 naming rule). A label the charset cannot
+ * decode, or a name with a byte of 0x80 or above, is a defect of its member only, like a NAMESTR
+ * defect: the member is listed, opening it fails naming the field, the charset and the bytes.
  */
 public class ParserXpt implements Parser
 {
@@ -47,6 +62,9 @@ public class ParserXpt implements Parser
     private static final Logger LOGGER = LoggerFactory.getLogger(ParserXpt.class);
 
     public static final String STANDARD_EXTENSION = "xpt";
+
+    /** The most bytes a text defect quotes in hex. */
+    private static final int MAX_QUOTED_BYTES = 8;
 
     /**
      * Reads the metadata of every member of an XPT file; same as {@code parseLibrary(file, true)}.
@@ -91,8 +109,45 @@ public class ParserXpt implements Parser
      */
     public LibraryXpt parseLibrary(File file, boolean aParseAllTables) throws IOException
     {
+        return parseLibrary(file, aParseAllTables, StandardCharsets.UTF_8);
+    }
+
+
+    /**
+     * Reads the metadata of an XPT file, decoding its labels with {@code aTextCharset};
+     * observations are not decoded. XPT records no encoding, so the charset is the caller's choice;
+     * the library keeps it ({@link LibraryXpt#getTextCharset()}) for the character values it
+     * streams.
+     * <p>
+     * A dataset or variable label {@code aTextCharset} cannot decode (malformed or unmappable
+     * bytes), and a dataset, variable, format or informat name holding a byte of 0x80 or above
+     * (names are ASCII in transport version 5, whatever the charset), make their member defective
+     * ({@link DatasetXpt#getDefect()}): the member is listed and the other members read, opening it
+     * fails with a message naming the member, the variable or "dataset label", the field, the
+     * charset and the bytes in hex. A defective member's {@link DatasetXpt#getName() name} is its
+     * byte-preserved text (each byte one char); its {@link DatasetXpt#getLabel() label} is
+     * {@code null} when the dataset label is the text that could not be decoded.
+     *
+     * @param file
+     *            the XPT file to read
+     * @param aParseAllTables
+     *            {@code true} to scan past each member's observation records for further members;
+     *            {@code false} to read the first member only
+     * @param aTextCharset
+     *            the charset of the labels (and of the character values streamed later)
+     * @return the library with its members in file order; see {@link #parseLibrary(File, boolean)}
+     *         for the NAMESTR defects a member can carry
+     * @throws XptFormatException
+     *             if the file layout is damaged; see {@link #parseLibrary(File, boolean)}
+     * @throws IOException
+     *             if the file cannot be read, or ends inside a header record
+     */
+    public LibraryXpt parseLibrary(File file, boolean aParseAllTables, Charset aTextCharset)
+        throws IOException
+    {
 
         LibraryXpt library = new LibraryXpt(file);
+        library.textCharset = aTextCharset;
 
         try (XptInputStream input = new XptInputStream(library.getRandomAccessFileInputStream(),
                 80))
@@ -150,6 +205,12 @@ public class ParserXpt implements Parser
                     }
                     LOGGER.debug("variable: {}", variable);
                     dataset.getVariables().add(variable);
+                }
+
+                XptFormatException textDefect = decodeText(dataset, aTextCharset, member);
+                if (dataset.defect == null)
+                {
+                    dataset.defect = textDefect;
                 }
 
                 LOGGER.debug("position: {}", input.getPosition());
@@ -256,6 +317,159 @@ public class ParserXpt implements Parser
         }
     }
 
+
+    /**
+     * Decodes the member's text fields read byte-preserving: the dataset label and every variable
+     * label with {@code aCharset}, strictly; the dataset, variable, format and informat names must
+     * be ASCII. A decoded label replaces the byte-preserved one; a label that does not decode stays
+     * byte-preserved (a variable's, the member is defective) or is dropped (the dataset label,
+     * {@link DatasetXpt#getLabel()} then returns {@code null}).
+     *
+     * @return the member's first text defect, or {@code null} if all of its text decodes
+     */
+    private static @Nullable XptFormatException decodeText(DatasetXpt aDataset, Charset aCharset,
+            String aMember)
+    {
+        DatasetHeaderXpt header = aDataset.header;
+        XptFormatException first = nonAscii(header.getName(), aMember, "the dataset name");
+        try
+        {
+            header.setLabel(decodeStrictly(header.getLabel(), aCharset));
+        }
+        catch (XptTextException e)
+        {
+            aDataset.labelUndecodable = true;
+            first = firstOf(first, undecodable(e, aMember, "the dataset label", aCharset));
+        }
+        int number = 0;
+        for (VariableXpt variable : aDataset.getVariables())
+        {
+            number++;
+            String where = aMember + " variable " + number;
+            first = firstOf(first, nonAscii(variable.getName(), where, "the variable name"));
+            first = firstOf(first, nonAscii(variable.getFormatTypeString(),
+                    where + " (" + variable.getName() + ")", "the format name"));
+            first = firstOf(first, nonAscii(variable.getInformatTypeString(),
+                    where + " (" + variable.getName() + ")", "the informat name"));
+            try
+            {
+                variable.setLabel(decodeStrictly(variable.getLabel(), aCharset));
+            }
+            catch (XptTextException e)
+            {
+                first = firstOf(first, undecodable(e, where + " (" + variable.getName() + ")",
+                        "the label", aCharset));
+            }
+        }
+        return first;
+    }
+
+
+    private static @Nullable XptFormatException firstOf(@Nullable XptFormatException aFirst,
+            @Nullable XptFormatException aNext)
+    {
+        return aFirst != null ? aFirst : aNext;
+    }
+
+
+    /**
+     * The defect of a name field that holds a byte of 0x80 or above, or {@code null} if it is
+     * ASCII. The field was read byte-preserving, so each char is one byte.
+     */
+    private static @Nullable XptFormatException nonAscii(@Nullable String aByteText, String aWhere,
+            String aField)
+    {
+        if (aByteText == null)
+        {
+            return null;
+        }
+        for (int i = 0; i < aByteText.length(); i++)
+        {
+            if (aByteText.charAt(i) >= 0x80)
+            {
+                byte[] bytes = aByteText.getBytes(StandardCharsets.ISO_8859_1);
+                return new XptFormatException(aWhere + ": " + aField + " holds the non-ASCII byte "
+                        + hex(bytes, i, 1) + " at byte " + (i + 1)
+                        + "; names in an XPT (transport version 5) file are ASCII, whatever the"
+                        + " charset");
+            }
+        }
+        return null;
+    }
+
+
+    private static XptFormatException undecodable(XptTextException aCause, String aWhere,
+            String aField, Charset aCharset)
+    {
+        return new XptFormatException(aWhere + ": " + aField + " cannot be decoded with charset "
+                + aCharset.name() + " (bytes " + aCause.hexBytes + " at byte " + (aCause.offset + 1)
+                + " of the field)", aCause);
+    }
+
+
+    /**
+     * Decodes a field read byte-preserving (each char one byte) with {@code aCharset}, reporting
+     * malformed and unmappable input instead of replacing it.
+     *
+     * @throws XptTextException
+     *             if the bytes do not decode
+     */
+    static String decodeStrictly(String aByteText, Charset aCharset) throws XptTextException
+    {
+        byte[] bytes = aByteText.getBytes(StandardCharsets.ISO_8859_1);
+        CharsetDecoder decoder = aCharset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        ByteBuffer in = ByteBuffer.wrap(bytes);
+        CharBuffer out = CharBuffer
+                .allocate((int) Math.ceil(bytes.length * (double) decoder.maxCharsPerByte()) + 1);
+        CoderResult result = decoder.decode(in, out, true);
+        if (!result.isError())
+        {
+            result = decoder.flush(out);
+        }
+        if (result.isError())
+        {
+            int at = in.position();
+            throw new XptTextException(at, hex(bytes, at, result.length()));
+        }
+        out.flip();
+        return out.toString();
+    }
+
+
+    /** Up to {@value #MAX_QUOTED_BYTES} bytes from {@code aFrom} as upper-case hex pairs. */
+    private static String hex(byte[] aBytes, int aFrom, int aLength)
+    {
+        int end = Math.min(aBytes.length, aFrom + Math.min(Math.max(aLength, 1), MAX_QUOTED_BYTES));
+        StringBuilder b = new StringBuilder();
+        for (int i = aFrom; i < end; i++)
+        {
+            if (b.length() > 0)
+            {
+                b.append(' ');
+            }
+            b.append(String.format(Locale.ROOT, "%02X", aBytes[i] & 0xFF));
+        }
+        return b.toString();
+    }
+
+    /** A text field that does not decode: where in the field, and the bytes. */
+    static final class XptTextException extends Exception
+    {
+
+        private static final long serialVersionUID = 1L;
+
+        final int offset;
+
+        final String hexBytes;
+
+        XptTextException(int aOffset, String aHexBytes)
+        {
+            super("bytes " + aHexBytes + " at byte " + (aOffset + 1));
+            this.offset = aOffset;
+            this.hexBytes = aHexBytes;
+        }
+    }
 
     /**
      * The defect of one NAMESTR record, which concerns its member only: the record is read

@@ -123,7 +123,8 @@ class ParserXptMalformedInputTest
         }
 
         IllegalStateException iterated = assertThrows(IllegalStateException.class,
-                () -> new ObservationIteratorXpt(damaged, InputStream.nullInputStream()));
+                () -> new ObservationIteratorXpt(damaged, StandardCharsets.US_ASCII,
+                        InputStream.nullInputStream()));
         assertEquals(defect,
                 assertInstanceOf(XptFormatException.class, iterated.getCause()).getMessage());
         return opened;

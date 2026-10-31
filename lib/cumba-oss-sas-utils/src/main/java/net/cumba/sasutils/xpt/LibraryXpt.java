@@ -44,6 +44,15 @@ public class LibraryXpt extends net.cumba.sasutils.Library
     public static final Charset METADATA_CHARSET = StandardCharsets.US_ASCII;
 
     /**
+     * The charset the member header ({@link DatasetHeaderXpt}) and NAMESTR ({@link VariableXpt140})
+     * text fields are read with: ISO-8859-1 maps every byte to one char, so the field's bytes are
+     * kept unchanged and {@link ParserXpt} re-decodes the labels with the caller's charset and
+     * checks that the names are ASCII. The library header ({@link LibraryHeaderXpt}) holds literal
+     * ASCII text only and keeps {@link #METADATA_CHARSET_NAME}.
+     */
+    public static final String METADATA_TEXT_CHARSET_NAME = "ISO-8859-1";
+
+    /**
      * Formatter for the XPT header {@code ddMMMyy:HH:mm:ss} timestamps. XPT v5 stores the year as
      * two digits in fixed 16-char header fields, so the century is ambiguous. These fields only
      * ever carry file created/modified timestamps, which can never be in the future and are never
@@ -62,6 +71,9 @@ public class LibraryXpt extends net.cumba.sasutils.Library
     protected LibraryHeaderXpt header;
 
     protected List<DatasetXpt> datasets;
+
+    /** The charset {@link ParserXpt} decoded the labels with; character values use it too. */
+    protected Charset textCharset = StandardCharsets.UTF_8;
 
     /**
      * Creates an empty library for {@code file}; {@link ParserXpt} then sets the header and adds
@@ -110,6 +122,21 @@ public class LibraryXpt extends net.cumba.sasutils.Library
     public @Nullable LocalDateTime getCreated()
     {
         return ParserXpt.parseDateTimeOrAbsent(header.createdString);
+    }
+
+
+    /**
+     * Returns the charset the library's text was decoded with: the labels by {@link ParserXpt}, and
+     * the character values of {@link DatasetXpt#streamObservations streamed} observations. XPT
+     * records no encoding, so it is the caller's choice
+     * ({@link ParserXpt#parseLibrary(File, boolean, Charset)}); UTF-8 when the library was parsed
+     * without one.
+     *
+     * @return the text charset, never {@code null}
+     */
+    public Charset getTextCharset()
+    {
+        return textCharset;
     }
 
 

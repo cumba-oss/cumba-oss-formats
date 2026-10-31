@@ -10,6 +10,8 @@
 package net.cumba.sasutils.xpt;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +51,9 @@ public class DatasetXpt extends Dataset
     /** The first defect of the member's NAMESTR records, recorded by {@link ParserXpt}. */
     protected @Nullable XptFormatException defect;
 
+    /** Whether the dataset label could not be decoded with the library's charset. */
+    protected boolean labelUndecodable;
+
     /**
      * Creates a member of {@code lib} described by {@code header}; {@link ParserXpt} then adds the
      * variables and records the observation start byte.
@@ -80,13 +85,15 @@ public class DatasetXpt extends Dataset
 
 
     /**
-     * Returns the dataset label stored in the member header.
+     * Returns the dataset label stored in the member header, decoded with the library's
+     * {@link LibraryXpt#getTextCharset() text charset}.
      *
-     * @return the dataset label
+     * @return the dataset label, or {@code null} if it could not be decoded with that charset (the
+     *         member then carries that {@link #getDefect() defect})
      */
-    public String getLabel()
+    public @Nullable String getLabel()
     {
-        return header.getLabel();
+        return labelUndecodable ? null : header.getLabel();
     }
 
 
@@ -230,11 +237,19 @@ public class DatasetXpt extends Dataset
     }
 
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Character values are decoded with the charset the library was parsed with
+     * ({@link LibraryXpt#getTextCharset()}).
+     */
     @Override
     protected Stream<Observation> createObservationStream(RandomAccessFileInputStream is)
     {
+        LibraryXpt library = getLibrary();
+        Charset charset = library == null ? StandardCharsets.UTF_8 : library.getTextCharset();
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(
-                new ObservationIteratorXpt(this, is), Spliterator.NONNULL), false);
+                new ObservationIteratorXpt(this, charset, is), Spliterator.NONNULL), false);
     }
 
 

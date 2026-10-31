@@ -1,16 +1,21 @@
 package net.cumba.sasutils.xpt;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import net.cumba.sasutils.Dataset;
 import net.cumba.sasutils.Library;
+import net.cumba.sasutils.Observation;
 import net.cumba.sasutils.TestFile;
 import net.cumba.sasutils.TestUtils;
 import org.junit.jupiter.api.Disabled;
@@ -38,6 +43,9 @@ class XptTest extends TestUtils
     List<File> folders = Arrays.asList(folder, folder2, folder3, folder4);
 
     ParserXpt parser = new ParserXpt();
+
+    /** The charset {@link #getLibrary(File)} parses with. */
+    Charset textCharset = StandardCharsets.UTF_8;
 
     @Test
     void testTwoTables() throws Exception
@@ -70,10 +78,26 @@ class XptTest extends TestUtils
     }
 
 
+    /**
+     * {@code mixed_134x588.xpt} (= {@code pfizer9.xpt}) holds windows-1252 text ({@code B5} = µ):
+     * parsed with that charset, the streamed values decode it (PLAN-xpt-undecodable-bytes F5b).
+     */
     @Test
     void testMixed() throws Exception
     {
-        assertFixture(new TestFile(findFile("mixed")));
+        File file = findFile("mixed");
+        textCharset = Charset.forName("windows-1252");
+        assertFixture(new TestFile(file));
+
+        LibraryXpt library = parser.parseLibrary(file, true, textCharset);
+        DatasetXpt dataset = library.getDatasets().get(0);
+        VariableXpt trtp = dataset.getVariables().stream().filter(v -> "TRTP".equals(v.getName()))
+                .findFirst().orElseThrow();
+        try (Stream<Observation> rows = dataset.streamObservations(file))
+        {
+            Observation first = rows.findFirst().orElseThrow();
+            assertEquals("10 µg Younger", String.valueOf(first.getValue(trtp)).strip());
+        }
     }
 
 
@@ -194,7 +218,7 @@ class XptTest extends TestUtils
     public Library getLibrary(File file) throws IOException
     {
         LOGGER.info("getLibrary: {}", file);
-        return parser.parseLibrary(file);
+        return parser.parseLibrary(file, true, textCharset);
     }
 
 

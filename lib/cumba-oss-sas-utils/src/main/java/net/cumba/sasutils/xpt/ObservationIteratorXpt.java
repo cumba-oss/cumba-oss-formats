@@ -11,6 +11,7 @@ package net.cumba.sasutils.xpt;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
@@ -69,6 +70,11 @@ public class ObservationIteratorXpt implements Iterator<Observation>
      *
      * @param m
      *            the member whose observations are read
+     * @param aCharset
+     *            the charset of the character values; XPT records none, so it is the caller's
+     *            choice (normally the {@link LibraryXpt#getTextCharset() library's}). Bytes it
+     *            cannot decode become U+FFFD: this iterator is no provider path, the datatable
+     *            provider decodes strictly
      * @param in
      *            a stream over the whole XPT file, positioned at its first byte; the iterator skips
      *            to the member's observation start byte
@@ -78,7 +84,7 @@ public class ObservationIteratorXpt implements Iterator<Observation>
      * @throws IllegalArgumentException
      *             wrapping the {@link IOException} if skipping to the observation start fails
      */
-    public ObservationIteratorXpt(DatasetXpt m, InputStream in)
+    public ObservationIteratorXpt(DatasetXpt m, Charset aCharset, InputStream in)
     {
         try
         {
@@ -93,7 +99,7 @@ public class ObservationIteratorXpt implements Iterator<Observation>
 
         // observations are stored as a packed struct consisting of either bytes or characters for
         // each variable
-        struct = new Struct<>();
+        struct = new Struct<>().charset(aCharset);
         for (VariableXpt variable : member.getVariables())
         {
             struct.appendToken(
