@@ -138,7 +138,7 @@ class DataSetJsonTableParserFileSourcesTest
     {
         Path zip = tmp.resolve("bundle.zip");
         writeZip(zip, SIMPLE_JSON);
-        URL url = java.net.URI.create("jar:" + zip.toUri() + "!/dm.json").toURL();
+        URL url = URI.create("jar:" + zip.toUri() + "!/dm.json").toURL();
         assertEquals("DM", parseName(url));
 
         Files.delete(zip);
