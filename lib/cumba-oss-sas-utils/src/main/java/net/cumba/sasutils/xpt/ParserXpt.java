@@ -11,12 +11,7 @@ package net.cumba.sasutils.xpt;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
 import java.nio.charset.Charset;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CoderResult;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
@@ -25,6 +20,8 @@ import java.util.Locale;
 import java.util.Map;
 import net.cumba.sasutils.Parser;
 import net.cumba.sasutils.SasConstants;
+import net.cumba.sasutils.StrictText;
+import net.cumba.sasutils.TextDecodingException;
 import net.cumba.sasutils.VariableType;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -62,9 +59,6 @@ public class ParserXpt implements Parser
     private static final Logger LOGGER = LoggerFactory.getLogger(ParserXpt.class);
 
     public static final String STANDARD_EXTENSION = "xpt";
-
-    /** The most bytes a text defect quotes in hex. */
-    private static final int MAX_QUOTED_BYTES = 8;
 
     /**
      * Reads the metadata of every member of an XPT file; same as {@code parseLibrary(file, true)}.
@@ -336,7 +330,7 @@ public class ParserXpt implements Parser
         {
             header.setLabel(decodeStrictly(header.getLabel(), aCharset));
         }
-        catch (XptTextException e)
+        catch (TextDecodingException e)
         {
             aDataset.labelUndecodable = true;
             first = firstOf(first, undecodable(e, aMember, "the dataset label", aCharset));
@@ -355,7 +349,7 @@ public class ParserXpt implements Parser
             {
                 variable.setLabel(decodeStrictly(variable.getLabel(), aCharset));
             }
-            catch (XptTextException e)
+            catch (TextDecodingException e)
             {
                 first = firstOf(first, undecodable(e, where + " (" + variable.getName() + ")",
                         "the label", aCharset));
@@ -389,7 +383,7 @@ public class ParserXpt implements Parser
             {
                 byte[] bytes = aByteText.getBytes(StandardCharsets.ISO_8859_1);
                 return new XptFormatException(aWhere + ": " + aField + " holds the non-ASCII byte "
-                        + hex(bytes, i, 1) + " at byte " + (i + 1)
+                        + StrictText.hex(bytes, i, 1) + " at byte " + (i + 1)
                         + "; names in an XPT (transport version 5) file are ASCII, whatever the"
                         + " charset");
             }
@@ -398,78 +392,23 @@ public class ParserXpt implements Parser
     }
 
 
-    private static XptFormatException undecodable(XptTextException aCause, String aWhere,
+    private static XptFormatException undecodable(TextDecodingException aCause, String aWhere,
             String aField, Charset aCharset)
     {
         return new XptFormatException(aWhere + ": " + aField + " cannot be decoded with charset "
-                + aCharset.name() + " (bytes " + aCause.hexBytes + " at byte " + (aCause.offset + 1)
-                + " of the field)", aCause);
+                + aCharset.name() + " (bytes " + aCause.getHexBytes() + " at byte "
+                + (aCause.getByteOffset() + 1) + " of the field)", aCause);
     }
 
 
-    /**
-     * Decodes a field read byte-preserving (each char one byte) with {@code aCharset}, reporting
-     * malformed and unmappable input instead of replacing it.
-     *
-     * @throws XptTextException
-     *             if the bytes do not decode
-     */
-    static String decodeStrictly(String aByteText, Charset aCharset) throws XptTextException
+    /** Decodes a field read byte-preserving (each char one byte) with {@code aCharset}. */
+    private static String decodeStrictly(String aByteText, Charset aCharset)
+        throws TextDecodingException
     {
         byte[] bytes = aByteText.getBytes(StandardCharsets.ISO_8859_1);
-        CharsetDecoder decoder = aCharset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        ByteBuffer in = ByteBuffer.wrap(bytes);
-        CharBuffer out = CharBuffer
-                .allocate((int) Math.ceil(bytes.length * (double) decoder.maxCharsPerByte()) + 1);
-        CoderResult result = decoder.decode(in, out, true);
-        if (!result.isError())
-        {
-            result = decoder.flush(out);
-        }
-        if (result.isError())
-        {
-            int at = in.position();
-            throw new XptTextException(at, hex(bytes, at, result.length()));
-        }
-        out.flip();
-        return out.toString();
+        return StrictText.decode(bytes, 0, bytes.length, aCharset);
     }
 
-
-    /** Up to {@value #MAX_QUOTED_BYTES} bytes from {@code aFrom} as upper-case hex pairs. */
-    private static String hex(byte[] aBytes, int aFrom, int aLength)
-    {
-        int end = Math.min(aBytes.length, aFrom + Math.min(Math.max(aLength, 1), MAX_QUOTED_BYTES));
-        StringBuilder b = new StringBuilder();
-        for (int i = aFrom; i < end; i++)
-        {
-            if (b.length() > 0)
-            {
-                b.append(' ');
-            }
-            b.append(String.format(Locale.ROOT, "%02X", aBytes[i] & 0xFF));
-        }
-        return b.toString();
-    }
-
-    /** A text field that does not decode: where in the field, and the bytes. */
-    static final class XptTextException extends Exception
-    {
-
-        private static final long serialVersionUID = 1L;
-
-        final int offset;
-
-        final String hexBytes;
-
-        XptTextException(int aOffset, String aHexBytes)
-        {
-            super("bytes " + aHexBytes + " at byte " + (aOffset + 1));
-            this.offset = aOffset;
-            this.hexBytes = aHexBytes;
-        }
-    }
 
     /**
      * The defect of one NAMESTR record, which concerns its member only: the record is read

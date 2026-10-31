@@ -405,8 +405,17 @@ public class ParserBdat implements Parser
             dataset.metadataPageCount = dataset.header3.getPageCount();
         }
 
-        LOGGER.debug("dataset strings: comp: {} soft: {} proc: {}", dataset.getCompression(),
-                dataset.getDataSetLabel(), dataset.getCreatorProcess());
+        // The parse decodes no metadata text with the file's charset, at any log level: the caller
+        // may override that charset after the parse (DatasetBdat.setTextCharset), and a strict
+        // decode here would fail before it could. The label is logged as its raw bytes.
+        if (LOGGER.isDebugEnabled() && dataset.rowSizeSubHeader != null)
+        {
+            LOGGER.debug("dataset strings: comp: {} label (raw bytes): {} proc: {}",
+                    dataset.getCompression(),
+                    dataset.rawSubHeaderText(0, dataset.rowSizeSubHeader.getLabelOffset(),
+                            dataset.rowSizeSubHeader.getLabelLength()),
+                    dataset.getCreatorProcess());
+        }
 
         // The column size subheader holds the column count. The row size subheader's two
         // "column count" fields are not a split of it: SAS 9.4 stores there how many format and
@@ -696,9 +705,9 @@ public class ParserBdat implements Parser
 
         dataset.formatAndLabels.add(fal);
 
+        // The slice coordinates only: decoding the format or label here would apply the declared
+        // charset before the caller can override it (DatasetBdat.setTextCharset).
         LOGGER.debug("FormatAndLabelSubHeader: {}", fal);
-        LOGGER.debug("format: {}", fal.getFormat());
-        LOGGER.debug("label: {}", fal.getLabel());
 
     }
 

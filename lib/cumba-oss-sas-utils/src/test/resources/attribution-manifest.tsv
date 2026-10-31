@@ -14,6 +14,8 @@ net/cumba/sasutils/Observation.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/Parser.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/PositionAwareInputStream.java	ORIGINAL	Added by P300 as part of this module
 net/cumba/sasutils/SasConstants.java	DERIVED	Derived from theshoeshiner/sas-utils
+net/cumba/sasutils/StrictText.java	ORIGINAL	Added by P300 as part of this module
+net/cumba/sasutils/TextDecodingException.java	ORIGINAL	Added by P300 as part of this module
 net/cumba/sasutils/Variable.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/VariableType.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/bdat/BdatPageProducer.java	ORIGINAL	Added by P300 as part of this module

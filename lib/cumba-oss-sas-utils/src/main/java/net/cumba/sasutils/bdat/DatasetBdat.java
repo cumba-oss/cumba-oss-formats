@@ -11,6 +11,7 @@ package net.cumba.sasutils.bdat;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -25,6 +26,8 @@ import java.util.stream.StreamSupport;
 import net.cumba.sasutils.Dataset;
 import net.cumba.sasutils.EncodingTableMap;
 import net.cumba.sasutils.Observation;
+import net.cumba.sasutils.StrictText;
+import net.cumba.sasutils.TextDecodingException;
 import net.cumba.sasutils.Variable;
 import net.cumba.sasutils.bdat.x32.PageHeader32;
 import net.cumba.sasutils.bdat.x32.SubHeaderPointer32;
@@ -103,6 +106,12 @@ public class DatasetBdat extends Dataset
     private volatile int subHeaderPointerByteCount = -1;
 
     protected @Nullable File file;
+
+    /**
+     * The charset the caller chose to decode the metadata text with instead of the declared one
+     * ({@link #setTextCharset(Charset)}); {@code null} uses {@link #getDeclaredCharset()}.
+     */
+    protected volatile @Nullable Charset textCharset;
 
     /**
      * Creates an empty dataset with no library and no file, to be filled by the parser.
@@ -415,8 +424,28 @@ public class DatasetBdat extends Dataset
      * index}
      * @throws StringIndexOutOfBoundsException
      *             if the slice lies outside the text subheader
+     * @throws UncheckedIOException
+     *             wrapping a {@link TextDecodingException} naming the slice, the charset and the
+     *             bytes, if {@link #getMetadataCharset()} cannot decode the slice
      */
     public Optional<String> getSubHeaderString(int index, int start, int length, boolean trim)
+    {
+        return getSubHeaderString(index, start, length, trim, getMetadataCharset());
+    }
+
+
+    /**
+     * {@link #getSubHeaderString(int, int, int, boolean)} with an explicit charset: the metadata
+     * text with {@link #getMetadataCharset()}, strictly; the compression method and creator strings
+     * (ASCII literals SAS writes) with ISO-8859-1, which decodes every byte, so an override never
+     * affects them.
+     *
+     * @throws UncheckedIOException
+     *             wrapping a {@link TextDecodingException} naming the slice, the charset and the
+     *             bytes, if {@code aCharset} cannot decode the slice
+     */
+    private Optional<String> getSubHeaderString(int index, int start, int length, boolean trim,
+            Charset aCharset)
     {
         if (length == 0)
         {
@@ -425,12 +454,24 @@ public class DatasetBdat extends Dataset
         LOGGER.trace("getSubHeaderString index: {} start: {} length: {}", index, start, length);
         return getStringSubHeaders().skip(index).map(h ->
         {
-            LOGGER.trace("string: {}", h.string);
             // The text subheader holds the file's bytes one per char (ISO-8859-1, see
-            // ParserBdat.processTextSubHeader); a slice is decoded with the file's charset.
-            String s = new String(
-                    h.getSubString(start, length).getBytes(StandardCharsets.ISO_8859_1),
-                    getMetadataCharset());
+            // ParserBdat.processTextSubHeader); a slice is decoded with the file's charset,
+            // strictly: bytes it cannot decode fail (owner rulings XU-Q1 / XU-Q3), never U+FFFD.
+            byte[] bytes = h.getSubString(start, length).getBytes(StandardCharsets.ISO_8859_1);
+            String s;
+            try
+            {
+                s = StrictText.decode(bytes, 0, bytes.length, aCharset);
+            }
+            catch (TextDecodingException e)
+            {
+                throw new UncheckedIOException(new TextDecodingException(
+                        "the metadata text at text subheader " + index + ", offset " + start
+                                + ", length " + length + " cannot be decoded with charset "
+                                + aCharset.name() + " (bytes " + e.getHexBytes() + " at byte "
+                                + (e.getByteOffset() + 1) + ")",
+                        e.getByteOffset(), e.getHexBytes(), e.isAtEnd(), aCharset));
+            }
             // NUL is padding, not text. Three of the bundled fixtures store the dataset label as
             // "Written by SAS\0\0" and one stores the creator process as "ids\0": those writers
             // pad the text slice with U+0000 instead of spaces. stripTrailing() strips
@@ -454,28 +495,72 @@ public class DatasetBdat extends Dataset
 
 
     /**
+     * The slice's bytes as ISO-8859-1 text (one char per byte), for a log line: it never fails and
+     * decodes nothing the caller's charset governs.
+     */
+    Optional<String> rawSubHeaderText(int index, int start, int length)
+    {
+        return getSubHeaderString(index, start, length, true, StandardCharsets.ISO_8859_1);
+    }
+
+
+    /**
      * The charset the metadata strings of this file (column names, labels and formats, the dataset
-     * label) are decoded with: the one the encoding byte of the second header block names in
-     * {@link EncodingTableMap#SAS_CHARACTER_ENCODINGS}, the encoding SAS writes them in. When the
-     * byte is not in that table, or the JVM does not support the charset it names, ISO-8859-1 - the
-     * fallback the SAS7BDAT provider uses for the file's character values, so a column's name and
-     * its values decode alike.
+     * label) are decoded with, strictly: the one {@link #setTextCharset(Charset) set} by the caller
+     * (an override of the declared encoding), else {@link #getDeclaredCharset() the declared one},
+     * the encoding SAS writes them in. When the file declares none this reader can use (the
+     * encoding byte is not in {@link EncodingTableMap#SAS_CHARACTER_ENCODINGS}, or the JVM does not
+     * support the charset it names), US-ASCII: an all-ASCII file reads as before, and the first
+     * byte of 0x80 or above fails instead of being guessed (owner ruling XU-Q9 Ⓑ, 2026-10-31).
      *
      * @return the charset, never {@code null}
      */
     public Charset getMetadataCharset()
     {
+        Charset chosen = textCharset;
+        if (chosen != null)
+        {
+            return chosen;
+        }
+        Charset declared = getDeclaredCharset();
+        return declared != null ? declared : StandardCharsets.US_ASCII;
+    }
+
+
+    /**
+     * The charset the encoding byte of the second header block names in
+     * {@link EncodingTableMap#SAS_CHARACTER_ENCODINGS}.
+     *
+     * @return the charset, or {@code null} if the byte is not in that table, the JVM does not
+     *         support the charset it names, or the header is not read yet
+     */
+    public @Nullable Charset getDeclaredCharset()
+    {
         if (header2 == null || header2.encoding == null)
         {
-            return StandardCharsets.ISO_8859_1;
+            return null;
         }
         String name = EncodingTableMap.SAS_CHARACTER_ENCODINGS
                 .get((byte) (header2.encoding & 0xFF));
         if (name == null || !Charset.isSupported(name))
         {
-            return StandardCharsets.ISO_8859_1;
+            return null;
         }
         return Charset.forName(name);
+    }
+
+
+    /**
+     * Overrides the charset of the metadata text ({@link #getMetadataCharset()}); set it after
+     * {@link ParserBdat#parseDataset(File) parsing} and before reading any name, label or format.
+     * The parse itself decodes no metadata text, so the override governs every decode.
+     *
+     * @param aCharset
+     *            the charset, or {@code null} to use the declared one again
+     */
+    public void setTextCharset(@Nullable Charset aCharset)
+    {
+        this.textCharset = aCharset;
     }
 
 
@@ -522,7 +607,7 @@ public class DatasetBdat extends Dataset
     public Optional<String> getCompression()
     {
         return getSubHeaderString(0, rowSizeSubHeader.getCompressionMethodOffset(),
-                rowSizeSubHeader.getCompressionMethodLength());
+                rowSizeSubHeader.getCompressionMethodLength(), true, StandardCharsets.ISO_8859_1);
     }
 
 
@@ -576,7 +661,7 @@ public class DatasetBdat extends Dataset
     public Optional<String> getCreatorProcess()
     {
         return getSubHeaderString(0, rowSizeSubHeader.getCreatorProcOffset(),
-                rowSizeSubHeader.getCreatorProcLength());
+                rowSizeSubHeader.getCreatorProcLength(), true, StandardCharsets.ISO_8859_1);
     }
 
 
@@ -589,7 +674,7 @@ public class DatasetBdat extends Dataset
     public Optional<String> getCreatorSoftware()
     {
         return getSubHeaderString(0, rowSizeSubHeader.getCreatorSoftwareOffset(),
-                rowSizeSubHeader.getCreatorSoftwareLength());
+                rowSizeSubHeader.getCreatorSoftwareLength(), true, StandardCharsets.ISO_8859_1);
     }
 
 

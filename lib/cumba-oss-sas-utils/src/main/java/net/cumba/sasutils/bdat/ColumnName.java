@@ -127,8 +127,6 @@ public class ColumnName
         builder.append(length);
         builder.append(", sortOrder=");
         builder.append(sortOrder);
-        builder.append(", getName()=");
-        builder.append(dataset != null ? getName() : null);
         builder.append("]");
         return builder.toString();
     }
