@@ -1,18 +1,33 @@
 package net.cumba.cdisc.dsj;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -192,6 +207,118 @@ class DataSetJsonTableParserFileSourcesTest
         Path missing = tmp.resolve("does-not-exist.json");
         DataSetJsonTableParser parser = new DataSetJsonTableParser();
         assertThrows(IOException.class, () -> parser.parseDataSet(missing));
+    }
+
+    // ---- HTTP: gzip negotiated and decoded (PLAN-testdata-hosting-gzip B2) ----
+
+
+    @Test
+    void theUrlFormAsksAnHttpServerForGzipAndReadsTheGzipBody() throws IOException
+    {
+        // The server sends gzip with Content-Encoding: gzip unconditionally, the shape of a
+        // gz-only file under nginx gzip_static. The request header is the discriminating
+        // assertion: parseDataSet(InputStream) sniffs gzip magic bytes, so the body would parse
+        // either way (TD-P2).
+        List<String> acceptEncodings = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer
+                .create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/dm.json", exchange ->
+        {
+            // try-with-resources closes the exchange exactly once
+            try (exchange)
+            {
+                String accept = exchange.getRequestHeaders().getFirst("Accept-Encoding");
+                acceptEncodings.add(accept == null ? "" : accept);
+                byte[] out = gzip(SIMPLE_JSON.getBytes(StandardCharsets.UTF_8));
+                exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+                exchange.sendResponseHeaders(200, out.length);
+                exchange.getResponseBody().write(out);
+            }
+        });
+        server.start();
+        try
+        {
+            URL url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/dm.json")
+                    .toURL();
+
+            assertEquals("DM", parseName(url));
+            assertEquals(List.of("gzip"), acceptEncodings,
+                    "the request carried Accept-Encoding: gzip");
+        }
+        finally
+        {
+            server.stop(0);
+        }
+    }
+
+
+    @Test
+    void aBrokenGzipHeaderClosesTheBodyBeforeItThrows() throws IOException
+    {
+        AtomicBoolean closed = new AtomicBoolean();
+        InputStream in = new ByteArrayInputStream("not gzip".getBytes(StandardCharsets.UTF_8))
+        {
+
+            @Override
+            public void close() throws IOException
+            {
+                closed.set(true);
+                super.close();
+            }
+        };
+
+        IOException e = assertThrows(IOException.class,
+                () -> DataSetJsonTableParser.decode(in, "GZIP"));
+        assertTrue(e instanceof ZipException || e instanceof EOFException, e.toString());
+        assertTrue(closed.get(), "the connection's stream is closed, not leaked");
+    }
+
+
+    @Test
+    void aCloseFailureAfterABrokenGzipHeaderIsKeptAsSuppressed()
+    {
+        IOException closeFailure = new IOException("close failed");
+        InputStream in = new ByteArrayInputStream("not gzip".getBytes(StandardCharsets.UTF_8))
+        {
+
+            @Override
+            public void close() throws IOException
+            {
+                throw closeFailure;
+            }
+        };
+
+        IOException e = assertThrows(IOException.class,
+                () -> DataSetJsonTableParser.decode(in, "gzip"));
+        assertEquals(List.of(closeFailure), List.of(e.getSuppressed()));
+    }
+
+
+    @Test
+    void aValidGzipBodyDecodesAndAnyOtherEncodingPassesThrough() throws IOException
+    {
+        byte[] body = SIMPLE_JSON.getBytes(StandardCharsets.UTF_8);
+        try (InputStream decoded = DataSetJsonTableParser
+                .decode(new ByteArrayInputStream(gzip(body)), "gzip"))
+        {
+            assertArrayEquals(body, decoded.readAllBytes());
+        }
+        try (InputStream plain = new ByteArrayInputStream(body))
+        {
+            assertSame(plain, DataSetJsonTableParser.decode(plain, null));
+            assertSame(plain, DataSetJsonTableParser.decode(plain, "identity"));
+        }
+    }
+
+
+    private static byte[] gzip(byte[] aBytes) throws IOException
+    {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (GZIPOutputStream gz = new GZIPOutputStream(bos))
+        {
+            gz.write(aBytes);
+        }
+        return bos.toByteArray();
     }
 
     // testRoundTripJsonPrettyPrintedRead moved to
