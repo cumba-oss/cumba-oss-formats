@@ -161,7 +161,11 @@ public class DataSetJsonTableParser
      * {@code URLConnection} route. That route never caches (a {@code jar:} URL left the archive in
      * {@code JarURLConnection}'s JVM-wide cache after close - locked on Windows, and a replaced zip
      * re-read with its OLD content; PLAN-jar-url-stream-cache, owner Q1), and over HTTP asks for
-     * gzip and decodes a gzip-encoded body (PLAN-testdata-hosting-gzip B2).
+     * gzip and decodes a gzip-encoded body (PLAN-testdata-hosting-gzip B2). On Windows this means
+     * {@code file://localhost/<path without a drive letter>} (e.g.
+     * {@code file://localhost/Users/me/dm.json}) resolves as the UNC path
+     * {@code \\localhost\Users\me\dm.json}, where before it opened {@code \Users\me\dm.json} on the
+     * current drive; neither {@code File.toURI} nor {@code Path.toUri} produces that form.
      *
      * @param aURL
      *            the URL to open.
@@ -202,9 +206,11 @@ public class DataSetJsonTableParser
 
     /**
      * The path of a {@code file:} URL with a host, or {@code null} when the URL takes the
-     * {@code URLConnection} route: not {@code file:}, no host, not a valid URI, or a host
+     * {@code URLConnection} route: not {@code file:}, no host, not rebuildable as a URI, or a host
      * {@code aResolver} refuses ({@code Path.of} throws {@link IllegalArgumentException} for every
-     * host off Windows, and for some forms on it).
+     * host off Windows, and for some forms on it). A URL that is not a valid URI as it stands (the
+     * raw form {@code File.toURL} gives, e.g. with a space in a share or file name) is rebuilt from
+     * its components, which quotes the illegal characters, instead of losing the host route.
      */
     private static @Nullable Path hostPath(URL aURL, Function<URI, Path> aResolver)
     {
@@ -216,11 +222,7 @@ public class DataSetJsonTableParser
         }
         try
         {
-            URI uri = aURL.toURI();
-            URI bare = uri.getFragment() == null ? uri
-                    : new URI(uri.getScheme(), uri.getAuthority(), uri.getPath(), uri.getQuery(),
-                            null);
-            return aResolver.apply(bare);
+            return aResolver.apply(bareUri(aURL));
         }
         catch (URISyntaxException | IllegalArgumentException e)
         {
@@ -229,11 +231,30 @@ public class DataSetJsonTableParser
     }
 
 
+    /** {@code aURL} as a fragment-free URI; a raw URL is rebuilt from its components. */
+    private static URI bareUri(URL aURL) throws URISyntaxException
+    {
+        URI uri;
+        try
+        {
+            uri = aURL.toURI();
+        }
+        catch (URISyntaxException e)
+        {
+            // the multi-argument constructor quotes what the single-argument parse refused
+            return new URI(aURL.getProtocol(), aURL.getAuthority(), aURL.getPath(), aURL.getQuery(),
+                    null);
+        }
+        return uri.getFragment() == null ? uri
+                : new URI(uri.getScheme(), uri.getAuthority(), uri.getPath(), uri.getQuery(), null);
+    }
+
+
     /**
-     * Visible for tests: decodes a body sent with {@code Content-Encoding: gzip} (matched
-     * case-insensitively), and passes any other body through unchanged; as {@code URIHelper.decode}
-     * in {@code cumba-help}. If the gzip header is broken, {@code aIn} is closed before the
-     * exception propagates, so no connection leaks.
+     * Visible for tests: decodes a body sent with {@code Content-Encoding: gzip} or its alias
+     * {@code x-gzip} (RFC 9110 §8.4.1.3; both matched case-insensitively), and passes any other
+     * body through unchanged; as {@code URIHelper.decode} in {@code cumba-help}. If the gzip header
+     * is broken, {@code aIn} is closed before the exception propagates, so no connection leaks.
      *
      * @param aIn
      *            the body as received.
@@ -245,7 +266,8 @@ public class DataSetJsonTableParser
      */
     static InputStream decode(InputStream aIn, @Nullable String aContentEncoding) throws IOException
     {
-        if (!"gzip".equalsIgnoreCase(aContentEncoding))
+        if (!"gzip".equalsIgnoreCase(aContentEncoding)
+                && !"x-gzip".equalsIgnoreCase(aContentEncoding))
         {
             return aIn;
         }

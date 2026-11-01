@@ -212,14 +212,14 @@ class DataSetJsonTableParserFileSourcesTest
     // ---- HTTP: gzip negotiated and decoded (PLAN-testdata-hosting-gzip B2) ----
 
 
-    @Test
-    void theUrlFormAsksAnHttpServerForGzipAndReadsTheGzipBody() throws IOException
+    /**
+     * Starts a loopback server that answers {@code /dm.json} with the gzip of {@link #SIMPLE_JSON}
+     * and {@code Content-Encoding: aEncoding}, unconditionally (the shape of a gz-only file under
+     * nginx gzip_static), and records each request's {@code Accept-Encoding} ("" when absent).
+     */
+    private static HttpServer serveGzip(String aEncoding, List<String> aAcceptEncodings)
+        throws IOException
     {
-        // The server sends gzip with Content-Encoding: gzip unconditionally, the shape of a
-        // gz-only file under nginx gzip_static. The request header is the discriminating
-        // assertion: parseDataSet(InputStream) sniffs gzip magic bytes, so the body would parse
-        // either way (TD-P2).
-        List<String> acceptEncodings = new CopyOnWriteArrayList<>();
         HttpServer server = HttpServer
                 .create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/dm.json", exchange ->
@@ -228,22 +228,81 @@ class DataSetJsonTableParserFileSourcesTest
             try (exchange)
             {
                 String accept = exchange.getRequestHeaders().getFirst("Accept-Encoding");
-                acceptEncodings.add(accept == null ? "" : accept);
+                aAcceptEncodings.add(accept == null ? "" : accept);
                 byte[] out = gzip(SIMPLE_JSON.getBytes(StandardCharsets.UTF_8));
-                exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+                exchange.getResponseHeaders().set("Content-Encoding", aEncoding);
                 exchange.sendResponseHeaders(200, out.length);
                 exchange.getResponseBody().write(out);
             }
         });
         server.start();
+        return server;
+    }
+
+
+    private static URL urlOf(HttpServer aServer) throws IOException
+    {
+        return URI.create("http://127.0.0.1:" + aServer.getAddress().getPort() + "/dm.json")
+                .toURL();
+    }
+
+
+    /** The bytes {@code openStream} hands its caller: the decoding is asserted, not sniffed. */
+    private static byte[] openedBytes(URL aUrl) throws IOException
+    {
+        try (InputStream in = DataSetJsonTableParser.openStream(aUrl, Path::of))
+        {
+            return in.readAllBytes();
+        }
+    }
+
+
+    @Test
+    void theUrlFormAsksAnHttpServerForGzipAndReadsTheGzipBody() throws IOException
+    {
+        // The request header is the discriminating assertion here: parseDataSet(InputStream)
+        // sniffs gzip magic bytes, so the body would parse either way (TD-P2).
+        List<String> acceptEncodings = new CopyOnWriteArrayList<>();
+        HttpServer server = serveGzip("gzip", acceptEncodings);
         try
         {
-            URL url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/dm.json")
-                    .toURL();
-
-            assertEquals("DM", parseName(url));
+            assertEquals("DM", parseName(urlOf(server)));
             assertEquals(List.of("gzip"), acceptEncodings,
                     "the request carried Accept-Encoding: gzip");
+        }
+        finally
+        {
+            server.stop(0);
+        }
+    }
+
+
+    @Test
+    void openStreamHandsTheCallerTheDecodedBytesOfAGzipEncodedBody() throws IOException
+    {
+        // Byte level, below parseDataSet's gzip sniffing: as URIHelperGzipTest in cumba-help.
+        HttpServer server = serveGzip("gzip", new CopyOnWriteArrayList<>());
+        try
+        {
+            assertArrayEquals(SIMPLE_JSON.getBytes(StandardCharsets.UTF_8),
+                    openedBytes(urlOf(server)));
+        }
+        finally
+        {
+            server.stop(0);
+        }
+    }
+
+
+    @Test
+    void anXGzipContentEncodingIsDecodedAsGzip() throws IOException
+    {
+        // RFC 9110 §8.4.1.3: a recipient SHOULD treat x-gzip as gzip
+        HttpServer server = serveGzip("x-gzip", new CopyOnWriteArrayList<>());
+        try
+        {
+            assertArrayEquals(SIMPLE_JSON.getBytes(StandardCharsets.UTF_8),
+                    openedBytes(urlOf(server)));
         }
         finally
         {

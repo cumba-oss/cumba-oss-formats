@@ -109,6 +109,22 @@ class DataSetJsonTableParserHostRouteTest
 
 
     @Test
+    @SuppressWarnings("deprecation") // new URL(String): the only way to build the raw form
+    void aRawUrlThatIsNotAValidUriKeepsTheHostRoute() throws IOException
+    {
+        // The raw form File.toURL gives: a space is not quoted, so URL.toURI() refuses the URL.
+        // Rebuilt from its components, the URI keeps the host instead of dropping to
+        // URLConnection, which would ask share-host.invalid over FTP.
+        Path target = file();
+        URL raw = new URL("file://share-host.invalid/share/my dm.json#DM");
+
+        assertArrayEquals(CONTENT, readAll(raw, resolverTo(target)));
+        assertEquals(List.of(URI.create("file://share-host.invalid/share/my%20dm.json")), resolved,
+                "the space is quoted and the fragment dropped");
+    }
+
+
+    @Test
     void aMissingFileOnTheHostRouteIsReportedAsNotFound() throws IOException
     {
         Path missing = tmp.resolve("ae.json");
