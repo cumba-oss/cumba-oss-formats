@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -122,5 +123,28 @@ class SasCalendarTest
         assertEquals(end, dt.mapValueToTargetType("9999-12-31T23:59:59"));
         assertEquals(end + 0.5, dt.mapValueToTargetType("9999-12-31T23:59:59.5"));
         assertNull(dt.mapValueToTargetType("4000-02-29T00:00:00"));
+    }
+
+
+    @Test
+    void aCountOutsideLocalDatesRangeThrowsADateTimeExceptionForEveryLong()
+    {
+        // review fold LOW-1: plusDays overflowed near Long.MIN_VALUE with an ArithmeticException,
+        // which the exporters do not catch (an RDS export of a DATE9. DOUBLE of -1e19 aborted)
+        for (long day : new long[]
+        {
+                Long.MIN_VALUE, Long.MAX_VALUE, (long) -1e19, (long) 1e19, Long.MIN_VALUE / 2,
+                -400_000_000_000L, 400_000_000_000L
+        })
+        {
+            assertThrows(DateTimeException.class, () -> SasCalendar.toLocalDate(day),
+                    Long.toString(day));
+        }
+        assertThrows(DateTimeException.class, () -> SasCalendar.toLocalDateTime(Long.MIN_VALUE));
+        assertThrows(DateTimeException.class, () -> SasCalendar.toLocalDateTime(Long.MAX_VALUE));
+        // the bounds themselves: LocalDate.MIN is still a date, one day below it is not
+        long min = LocalDate.MIN.toEpochDay() - LocalDate.of(1960, 1, 1).toEpochDay();
+        assertEquals(LocalDate.MIN, SasCalendar.toLocalDate(min));
+        assertThrows(DateTimeException.class, () -> SasCalendar.toLocalDate(min - 1));
     }
 }

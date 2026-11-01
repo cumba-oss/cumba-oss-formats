@@ -1,5 +1,6 @@
 package net.cumba.cdisc.dsj;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -30,6 +31,14 @@ final class SasCalendar
 
     /** The years whose 29 February SAS does not have are the multiples of this. */
     private static final int SKIPPED_LEAP_CYCLE = 4000;
+
+    /**
+     * The day counts {@code LocalDate} holds before SAS's correction; outside, {@code plusDays}
+     * overflows its {@code long} arithmetic and throws {@code ArithmeticException}.
+     */
+    private static final long MIN_PLAIN_DAY = LocalDate.MIN.toEpochDay() - ORIGIN_EPOCH_DAY;
+
+    private static final long MAX_PLAIN_DAY = LocalDate.MAX.toEpochDay() - ORIGIN_EPOCH_DAY;
 
     private static final long SECONDS_PER_DAY = 86_400L;
 
@@ -66,11 +75,18 @@ final class SasCalendar
      * @param aSasDay
      *            days since 1960-01-01 in SAS's calendar.
      * @return the date.
-     * @throws java.time.DateTimeException
-     *             when the date is outside {@code LocalDate}'s range.
+     * @throws DateTimeException
+     *             when the date is outside {@code LocalDate}'s range, for every {@code long} (never
+     *             an {@code ArithmeticException}).
      */
     static LocalDate toLocalDate(long aSasDay)
     {
+        if (aSasDay < MIN_PLAIN_DAY || aSasDay > MAX_PLAIN_DAY)
+        {
+            // every caller handles a DateTimeException; an ArithmeticException aborted an export
+            throw new DateTimeException(
+                    "SAS day count " + aSasDay + " is outside LocalDate's range");
+        }
         LocalDate plain = ORIGIN.plusDays(aSasDay);
         long skipped = skippedBefore(plain);
         if (skipped == 0)
