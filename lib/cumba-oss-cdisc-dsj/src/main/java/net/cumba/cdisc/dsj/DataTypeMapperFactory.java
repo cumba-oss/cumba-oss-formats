@@ -10,7 +10,6 @@ import java.time.OffsetTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoField;
-import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAccessor;
 
 import lombok.CustomLog;
@@ -213,9 +212,6 @@ public class DataTypeMapperFactory
     private static final class DateTimeMapper implements IDataTypeMapper
     {
 
-        private static final long SAS_EPOCH_SECONDS = LocalDateTime.of(1960, 1, 1, 0, 0, 0)
-                .toEpochSecond(STORAGE_ZONE);
-
         @Override
         public @Nullable Object mapValueToTargetType(@Nullable Object aValue)
         {
@@ -237,9 +233,11 @@ public class DataTypeMapperFactory
                 LocalDateTime localDateTime = parsed instanceof OffsetDateTime odt
                         ? odt.withOffsetSameInstant(STORAGE_ZONE).toLocalDateTime()
                         : LocalDateTime.from(parsed);
-                long epochSeconds = localDateTime.toEpochSecond(STORAGE_ZONE);
-                // S10: the fraction of a second rides along (a Double), a whole second stays a Long
-                return withFraction(epochSeconds - SAS_EPOCH_SECONDS,
+                // FC1-Q3: counted in SAS's calendar (no 29 February in 4000, 8000, ...); a date SAS
+                // cannot hold throws a DateTimeParseException, caught below like any unparsable
+                // value. S10: the fraction of a second rides along (a Double), a whole second
+                // stays a Long.
+                return withFraction(SasCalendar.toSasSecond(localDateTime),
                         localDateTime.get(ChronoField.NANO_OF_SECOND));
             }
             catch (Exception _)
@@ -268,8 +266,7 @@ public class DataTypeMapperFactory
             try
             {
                 long[] wn = wholeSecondsAndNanos(dn);
-                LocalDateTime ldt = LocalDateTime.ofEpochSecond(wn[0] + SAS_EPOCH_SECONDS,
-                        (int) wn[1], STORAGE_ZONE);
+                LocalDateTime ldt = SasCalendar.toLocalDateTime(wn[0]).withNano((int) wn[1]);
                 // ISO_LOCAL_DATE_TIME always prints the seconds and only the fraction digits needed
                 return ldt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
             }
@@ -288,10 +285,6 @@ public class DataTypeMapperFactory
     private static final class DateMapper implements IDataTypeMapper
     {
 
-        private static final LocalDate SAS_EPOCH = LocalDate.of(1960, 1, 1);
-
-        private static final long SAS_EPOCH_DAY = SAS_EPOCH.toEpochDay();
-
         @Override
         public @Nullable Object mapValueToTargetType(@Nullable Object aValue)
         {
@@ -309,7 +302,8 @@ public class DataTypeMapperFactory
                 // time of day to shift), so the calendar date is taken as written; the point is
                 // that the date is KEPT rather than discarded over a suffix.
                 LocalDate date = LocalDate.parse(valStr, DateTimeFormatter.ISO_DATE);
-                return ChronoUnit.DAYS.between(SAS_EPOCH, date);
+                // FC1-Q3: SAS's calendar; 4000-02-29 (which it lacks) throws, caught below
+                return SasCalendar.toSasDay(date);
             }
             catch (Exception _)
             {
@@ -337,7 +331,7 @@ public class DataTypeMapperFactory
             try
             {
                 long sasDays = Math.round(dn);
-                LocalDate date = LocalDate.ofEpochDay(SAS_EPOCH_DAY + sasDays);
+                LocalDate date = SasCalendar.toLocalDate(sasDays);
                 return date.format(DateTimeFormatter.ISO_LOCAL_DATE);
             }
             catch (Exception _)
