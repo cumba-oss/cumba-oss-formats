@@ -667,8 +667,11 @@ public class ParserBdat implements Parser
             {
                 pageStream.seek(pointer.getPageOffset() + dataset.header1.getIntegerLength());
                 processTextSubHeader(dataset, page, pointer, pageStream);
-                dataset.trailingTextSubHeaders.add((TextSubHeader) pointer.subHeader);
-                added++;
+                if (pointer.subHeader instanceof TextSubHeader text)
+                {
+                    dataset.trailingTextSubHeaders.add(text);
+                    added++;
+                }
             }
         }
         return added;
