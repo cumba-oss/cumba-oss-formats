@@ -38,14 +38,18 @@ public abstract class RowSizeSubHeader extends SubHeader
     @StructToken(order = 139)
     public Short unknown16; // value 4
 
+    /**
+     * The text subheader index of the dataset label (SAS 9.4 writes 1 after a MODIFY puts the label
+     * on an AMD page; measured FR-D14). 32-bit offset 350, 64-bit 678.
+     */
     @StructToken(order = 140)
-    public Short unknown17; // value 0
+    public Short labelIndex;
 
     @StructToken(order = 150)
-    public Short labelOffset;
+    public Short labelOffset; // 32-bit offset 352, 64-bit 680
 
     @StructToken(order = 160)
-    public Short labelLength; // offset 350
+    public Short labelLength; // 32-bit offset 354, 64-bit 682
 
     @StructToken(order = 161)
     public Short unknown18; // value 0
@@ -198,15 +202,20 @@ public abstract class RowSizeSubHeader extends SubHeader
     }
 
 
-    public Short getUnknown17()
+    /**
+     * The text subheader index of the dataset label.
+     *
+     * @return the index into {@link DatasetBdat#getStringSubHeaders()}
+     */
+    public Short getLabelIndex()
     {
-        return unknown17;
+        return labelIndex;
     }
 
 
-    public void setUnknown17(Short unknown17)
+    public void setLabelIndex(Short aLabelIndex)
     {
-        this.unknown17 = unknown17;
+        this.labelIndex = aLabelIndex;
     }
 
 

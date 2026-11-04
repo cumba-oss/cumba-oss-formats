@@ -787,7 +787,7 @@
     <Match>
         <!-- bdat struct fields populated by org.thshsh.struct.Struct. -->
         <Class name="net.cumba.sasutils.bdat.RowSizeSubHeader" />
-        <Field name="unknown17" />
+        <Field name="labelIndex" />
         <Bug pattern="PA_PUBLIC_PRIMITIVE_ATTRIBUTE" />
     </Match>
 

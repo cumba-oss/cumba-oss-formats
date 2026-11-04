@@ -582,7 +582,7 @@ class BdatValueClassAccessorTest
         assertEquals(1, rs.getUnknown10());
         assertEquals((short) 0, rs.getUnknown14());
         assertEquals((short) 0, rs.getUnknown15());
-        assertEquals((short) 0, rs.getUnknown17());
+        assertEquals((short) 0, rs.getLabelIndex());
         assertEquals((short) 0, rs.getUnknown18());
         assertEquals((short) 0, rs.getUnknown20());
         assertEquals((short) 0, rs.getUnknown21());

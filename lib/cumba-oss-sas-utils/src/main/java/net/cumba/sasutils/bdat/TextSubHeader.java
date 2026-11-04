@@ -102,6 +102,24 @@ public class TextSubHeader extends SubHeader
 
 
     /**
+     * Whether a slice lies inside the text: the bound {@link #getSubString} applies and the
+     * parser's load-time check of every reference shares (FR-D14 AM-D5).
+     *
+     * @param aOffset
+     *            the offset as stored in the file, counted from the end of the subheader's
+     *            signature, so it includes the 2-byte length field that precedes the text
+     * @param aLength
+     *            the slice length
+     * @return {@code true} if {@code [aOffset - 2, aOffset - 2 + aLength)} lies inside the text
+     */
+    public boolean holdsSlice(int aOffset, int aLength)
+    {
+        int start = aOffset - STRUCT.byteCount();
+        return start >= 0 && aLength >= 0 && start + aLength <= string.length();
+    }
+
+
+    /**
      * Returns a slice of the text, untrimmed.
      *
      * @param start
@@ -111,12 +129,17 @@ public class TextSubHeader extends SubHeader
      *            the slice length
      * @return the slice
      * @throws StringIndexOutOfBoundsException
-     *             if the slice lies outside the text
+     *             if the slice lies outside the text ({@link #holdsSlice})
      */
     public String getSubString(int start, int length)
     {
-        start = start - STRUCT.byteCount();
-        return string.substring(start, start + length);
+        if (!holdsSlice(start, length))
+        {
+            throw new StringIndexOutOfBoundsException("offset " + start + ", length " + length
+                    + " lies outside the " + string.length() + " text bytes");
+        }
+        int from = start - STRUCT.byteCount();
+        return string.substring(from, from + length);
     }
 
 }

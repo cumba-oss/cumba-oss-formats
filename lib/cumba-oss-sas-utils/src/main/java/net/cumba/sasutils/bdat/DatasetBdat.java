@@ -91,6 +91,14 @@ public class DatasetBdat extends Dataset
     protected long metadataPageCount = -1;
 
     /**
+     * The column text subheaders the parser read from pages after {@link #metadataPageCount} (the
+     * AMD page SAS appends after the data pages on {@code PROC DATASETS MODIFY}, FR-D14), in file
+     * order. Filled once by the parser before it returns, never after; the pages they were read
+     * from are not held ({@link #getPages()} stays the metadata pass's).
+     */
+    final List<TextSubHeader> trailingTextSubHeaders = new ArrayList<>();
+
+    /**
      * Memoized {@link #getPageHeaderStruct()} byte count; {@code -1} until first computed. The
      * value is constant once {@code header1} is parsed (it depends only on 32-vs-64-bitness), but
      * {@code Struct.create(...)} allocates a fresh {@code Struct} and token list on every call, and
@@ -305,8 +313,10 @@ public class DatasetBdat extends Dataset
 
     /**
      * Streams the column text subheaders ({@link SubHeaderSignature#STRING}) on the pages this
-     * dataset holds, in page order and, within a page, in subheader-pointer order. A subheader's
-     * position in this stream is the text subheader index that name, label, format and
+     * dataset holds, in page order and, within a page, in subheader-pointer order, followed by
+     * those the parser read from pages after them (the trailing AMD page SAS writes on {@code PROC
+     * DATASETS MODIFY}, FR-D14) - file order either way, since those pages follow the held ones. A
+     * subheader's position in this stream is the text subheader index that name, label, format and
      * dataset-string references use. The stream is lazy: it walks {@link #getPages()} when
      * consumed.
      *
@@ -314,9 +324,11 @@ public class DatasetBdat extends Dataset
      */
     public Stream<TextSubHeader> getStringSubHeaders()
     {
-        return getPages().stream().map(Page::getSubHeaderPointers).flatMap(List::stream)
-                .filter(p -> p.getSignature() == SubHeaderSignature.STRING)
-                .map(p -> (TextSubHeader) p.getSubHeader());
+        return Stream.concat(
+                getPages().stream().map(Page::getSubHeaderPointers).flatMap(List::stream)
+                        .filter(p -> p.getSignature() == SubHeaderSignature.STRING)
+                        .map(p -> (TextSubHeader) p.getSubHeader()),
+                trailingTextSubHeaders.stream());
     }
 
 
@@ -397,7 +409,9 @@ public class DatasetBdat extends Dataset
      * @param length
      *            the string's length in bytes
      * @return the string, or empty when {@code length} is 0 or there is no text subheader at {@code
-     * index}
+     * index} (never the case for a reference of a parsed dataset: the parser refuses a file whose
+     *         names, labels, formats or dataset label point at a text subheader it does not hold,
+     *         or outside one)
      */
     public Optional<String> getSubHeaderString(int index, int start, int length)
     {
@@ -421,7 +435,9 @@ public class DatasetBdat extends Dataset
      * @param trim
      *            whether to strip trailing whitespace; leading whitespace is always kept
      * @return the string, or empty when {@code length} is 0 or there is no text subheader at {@code
-     * index}
+     * index} (never the case for a reference of a parsed dataset: the parser refuses a file whose
+     *         names, labels, formats or dataset label point at a text subheader it does not hold,
+     *         or outside one)
      * @throws StringIndexOutOfBoundsException
      *             if the slice lies outside the text subheader
      * @throws UncheckedIOException
@@ -642,15 +658,16 @@ public class DatasetBdat extends Dataset
 
 
     /**
-     * The dataset label, read from the first text subheader at the position the row size subheader
-     * gives.
+     * The dataset label, read from the text subheader the row size subheader names
+     * ({@link RowSizeSubHeader#getLabelIndex()}: 0, or 1 once {@code PROC DATASETS MODIFY} put the
+     * label on a trailing AMD page, FR-D14) at the position it gives.
      *
      * @return the label, right-trimmed, or empty when the file stores none
      */
     public Optional<String> getDataSetLabel()
     {
-        return getSubHeaderString(0, rowSizeSubHeader.getLabelOffset(),
-                rowSizeSubHeader.getLabelLength());
+        return getSubHeaderString(rowSizeSubHeader.getLabelIndex(),
+                rowSizeSubHeader.getLabelOffset(), rowSizeSubHeader.getLabelLength());
     }
 
 

@@ -15,6 +15,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import net.cumba.sasutils.Parser;
 import net.cumba.sasutils.PositionAwareInputStream;
 import net.cumba.sasutils.bdat.x32.ColumnAttributes32;
@@ -87,7 +90,9 @@ public class ParserBdat implements Parser
 
     /**
      * Parses one SAS7BDAT file into a dataset with a new library rooted at the file, which holds
-     * this dataset as its only one. The file is opened and closed by this call.
+     * this dataset as its only one. The file is opened and closed by this call, and opened once
+     * more if SAS stored metadata text after the data pages (see
+     * {@link #parseDataset(LibraryBdat, File, InputStream, BdatSourceReopener)}).
      *
      * @param file
      *            the SAS7BDAT file
@@ -104,7 +109,7 @@ public class ParserBdat implements Parser
         {
             // The library is this file's own, so it holds this dataset (as parseLibrary(file)
             // does); it used to stay empty, and its timestamps with it.
-            DatasetBdat dataset = parseDataset(lib, file, in);
+            DatasetBdat dataset = parseDataset(lib, file, in, () -> new FileInputStream(file));
             lib.datasets.add(dataset);
             return dataset;
         }
@@ -113,7 +118,9 @@ public class ParserBdat implements Parser
 
     /**
      * Parses one SAS7BDAT file as a dataset of {@code lib}. The dataset is not added to {@code
-     * lib}'s dataset list. The file is opened and closed by this call.
+     * lib}'s dataset list. The file is opened and closed by this call, and opened once more if SAS
+     * stored metadata text after the data pages (see
+     * {@link #parseDataset(LibraryBdat, File, InputStream, BdatSourceReopener)}).
      *
      * @param lib
      *            the library the dataset belongs to
@@ -129,7 +136,7 @@ public class ParserBdat implements Parser
     {
         try (InputStream in = new FileInputStream(file))
         {
-            return parseDataset(lib, file, in);
+            return parseDataset(lib, file, in, () -> new FileInputStream(file));
         }
     }
 
@@ -173,10 +180,9 @@ public class ParserBdat implements Parser
 
 
     /**
-     * Parses a SAS7BDAT dataset from a stream. Positions are counted from the stream's current
-     * position, which must be the first byte of the file. A {@link PositionAwareInputStream} is
-     * used as is and left open; any other stream is wrapped in one and closed when this method
-     * returns.
+     * Parses a SAS7BDAT dataset from a stream, with no way to read it again; the same as
+     * {@link #parseDataset(LibraryBdat, File, InputStream, BdatSourceReopener)} without a reopener,
+     * even when {@code file} is given (the stream need not be that file's bytes).
      *
      * @param lib
      *            the library the dataset belongs to, or {@code null}; the dataset is not added to
@@ -187,7 +193,8 @@ public class ParserBdat implements Parser
      *            the file content
      * @return the parsed dataset
      * @throws IOException
-     *             if the stream cannot be read
+     *             if the stream cannot be read, or if metadata text lies after the data pages (a
+     *             bare stream cannot be read again)
      * @throws IllegalArgumentException
      *             if the column size and row size subheaders disagree on the column count
      */
@@ -195,23 +202,100 @@ public class ParserBdat implements Parser
             InputStream aStream)
         throws IOException
     {
+        return parseDataset(lib, file, aStream, null);
+    }
+
+
+    /**
+     * Parses a SAS7BDAT dataset from a stream. Positions are counted from the stream's current
+     * position, which must be the first byte of the file. A {@link PositionAwareInputStream} is
+     * used as is and left open; any other stream is wrapped in one and closed when this method
+     * returns. The stream is read up to the first page carrying rows; the rows are left for the
+     * observation readers.
+     *
+     * <p>
+     * After {@code PROC DATASETS MODIFY}, SAS 9.4 appends an AMD page after the last data page and
+     * stores the changed names, labels, formats and dataset label there (FR-D14). When a reference
+     * points at text the pages read so far do not hold and pages follow them, the parser opens the
+     * source again through {@code aReopener}, checks that its header is the one just read, and
+     * reads the column text subheaders of the META / AMD pages after them (only those). Without a
+     * reopener such a file is refused, as is any reference still unresolved after the last page or
+     * lying outside its text subheader: an unresolved text is never read as empty (FR-D2).
+     * </p>
+     *
+     * @param lib
+     *            the library the dataset belongs to, or {@code null}; the dataset is not added to
+     *            its dataset list
+     * @param file
+     *            the file the stream reads, or {@code null}
+     * @param aStream
+     *            the file content
+     * @param aReopener
+     *            opens the same source again at its first byte, or {@code null} if it cannot be;
+     *            called at most once, only for a file that needs it
+     * @return the parsed dataset
+     * @throws IOException
+     *             if the stream cannot be read, or if a name, label, format or the dataset label
+     *             points at text the file does not hold (or that lies after the data pages with no
+     *             reopener), or if the reopened source differs from the first
+     * @throws IllegalArgumentException
+     *             if the column size and row size subheaders disagree on the column count
+     */
+    public DatasetBdat parseDataset(@Nullable LibraryBdat lib, @Nullable File file,
+            InputStream aStream, @Nullable BdatSourceReopener aReopener)
+        throws IOException
+    {
         if (aStream instanceof PositionAwareInputStream pais)
         {
-            return parseDatasetImpl(lib, file, pais);
+            return parseDatasetImpl(lib, file, pais, aReopener);
         }
         try (PositionAwareInputStream pais = new PositionAwareInputStream(aStream))
         {
-            return parseDatasetImpl(lib, file, pais);
+            return parseDatasetImpl(lib, file, pais, aReopener);
         }
     }
 
 
     private DatasetBdat parseDatasetImpl(@Nullable LibraryBdat lib, @Nullable File file,
-            PositionAwareInputStream aStream)
+            PositionAwareInputStream aStream, @Nullable BdatSourceReopener aReopener)
         throws IOException
     {
         DatasetBdat dataset = new DatasetBdat(lib, file);
+        readHeaders(dataset, aStream);
+        parseMetadataPages(dataset, aStream);
 
+        // If all pages were meta (e.g. compressed files), metadataPageCount was never set
+        if (dataset.metadataPageCount < 0)
+        {
+            dataset.metadataPageCount = dataset.header3.getPageCount();
+        }
+
+        // Text SAS stored after the data pages (FR-D14), then every reference checked once, here:
+        // no worker thread ever resolves a reference the file cannot serve.
+        resolveTrailingText(dataset, aReopener);
+
+        // The parse decodes no metadata text with the file's charset, at any log level: the caller
+        // may override that charset after the parse (DatasetBdat.setTextCharset), and a strict
+        // decode here would fail before it could. The label is logged as its raw bytes.
+        if (LOGGER.isDebugEnabled() && dataset.rowSizeSubHeader != null)
+        {
+            LOGGER.debug("dataset strings: comp: {} label (raw bytes): {} proc: {}",
+                    dataset.getCompression(),
+                    dataset.rawSubHeaderText(dataset.rowSizeSubHeader.getLabelIndex(),
+                            dataset.rowSizeSubHeader.getLabelOffset(),
+                            dataset.rowSizeSubHeader.getLabelLength()),
+                    dataset.getCreatorProcess());
+        }
+
+        checkColumnCount(dataset);
+        return dataset;
+    }
+
+
+    /** Reads the four header blocks and the padding up to the header size. */
+    private static void readHeaders(DatasetBdat dataset, PositionAwareInputStream aStream)
+        throws IOException
+    {
         dataset.setHeader1(Header1.STRUCT.unpackEntity(aStream));
         LOGGER.debug("Header1: {}", dataset.header1);
 
@@ -235,7 +319,16 @@ public class ParserBdat implements Parser
                 Charset.defaultCharset(), aStream);
 
         LOGGER.debug("Header Padding: {}", padding.length);
+    }
 
+
+    /**
+     * Reads the pages up to the first one carrying rows, decoding their metadata subheaders; sets
+     * {@code metadataPageCount} when a page with rows ends the pass.
+     */
+    private void parseMetadataPages(DatasetBdat dataset, PositionAwareInputStream aStream)
+        throws IOException
+    {
         for (int p = 0; p < dataset.header3.getPageCount(); p++)
         {
             long mark = aStream.getPosition();
@@ -310,34 +403,11 @@ public class ParserBdat implements Parser
                     for (SubHeaderPointer pointer : page.getSubHeaderPointers())
                     {
 
-                        long seekTo = pointer.getPageOffset();
-
                         LOGGER.trace("Processing subheader POINTER: {}", pointer);
 
-                        LOGGER.trace("position: {} seekTo: {} length: {}", pageStream.getPosition(),
-                                seekTo, pointer.getLength() + seekTo);
-
-                        pageStream.seek(seekTo);
-
-                        // unpack signature first so we can select the correct struct to unpack
-                        Number signature = (Number) Struct.unpack(
-                                dataset.header1.getIntegerTokenType(), dataset.getByteOrder(),
-                                pageStream);
-
-                        SubHeaderSignature type = SubHeaderSignature.fromId(signature.longValue());
-
-                        if (type == null && dataset.getCompressed()
-                                && (pointer.getCompressionType() == CompressionType.COMPRESSED
-                                        || (pointer.getCompressionType() == CompressionType.NONE
-                                                && Long.compare(pointer.getLength(),
-                                                        dataset.getRowLength()) == 0))
-                                && pointer.getCategory() == SubHeaderCategory.B)
-                        {
-                            // There are data sub headers in compressed files:
-                            // compressionType Compressed = compressed row (length < rowLength)
-                            // compressionType None + length == rowLength = uncompressed row
-                            type = SubHeaderSignature.DATA;
-                        }
+                        // The signature selects the struct to unpack; the classifier leaves the
+                        // stream right after it.
+                        SubHeaderSignature type = classifySubHeader(dataset, pageStream, pointer);
 
                         // A pointer marked truncated has no subheader behind it, and its offset
                         // can land on bytes that read as a signature: on the first page of a
@@ -358,12 +428,12 @@ public class ParserBdat implements Parser
                         else
                         {
 
-                            LOGGER.trace("Signature: {} = {}", signature, type);
+                            LOGGER.trace("Signature: {}", type);
 
                             if (type == null)
                             {
                                 LOGGER.debug("Skipping subheader with unknown signature: {}",
-                                        signature);
+                                        pointer);
                                 continue;
                             }
 
@@ -398,25 +468,248 @@ public class ParserBdat implements Parser
             }
 
         }
+    }
 
-        // If all pages were meta (e.g. compressed files), metadataPageCount was never set
-        if (dataset.metadataPageCount < 0)
+    /**
+     * One reference to metadata text: the column it belongs to (1-based; 0 for the dataset), what
+     * it is, and the text subheader index, offset and length it names.
+     */
+    private record TextReference(int column, String item, int index, int offset, int length)
+    {
+
+        /** "Column 3: its label" or "The dataset label", the subject of a refusal. */
+        String subject()
         {
-            dataset.metadataPageCount = dataset.header3.getPageCount();
+            return column == 0 ? "The " + item : "Column " + column + ": its " + item;
+        }
+    }
+
+    /**
+     * Every reference with text (length &gt; 0) a parsed dataset resolves: per column its name,
+     * format and label, then the dataset label.
+     */
+    private static List<TextReference> textReferences(DatasetBdat dataset)
+    {
+        List<TextReference> refs = new ArrayList<>();
+        List<ColumnName> names = dataset.columnNamesSubHeader == null ? List.of()
+                : dataset.columnNamesSubHeader.getColumnNames();
+        List<FormatAndLabelSubHeader> formats = dataset.getFormatAndLabelSubHeaders().toList();
+        for (int i = 0; i < Math.max(names.size(), formats.size()); i++)
+        {
+            if (i < names.size())
+            {
+                ColumnName n = names.get(i);
+                addReference(refs, i + 1, "name", n.index, n.start, n.length);
+            }
+            if (i < formats.size())
+            {
+                FormatAndLabelSubHeader f = formats.get(i);
+                addReference(refs, i + 1, "format", f.formatIndex, f.formatOffset, f.formatLength);
+                addReference(refs, i + 1, "label", f.labelIndex, f.labelOffset, f.labelLength);
+            }
+        }
+        RowSizeSubHeader rowSize = dataset.rowSizeSubHeader;
+        if (rowSize != null)
+        {
+            addReference(refs, 0, "dataset label", rowSize.labelIndex, rowSize.labelOffset,
+                    rowSize.labelLength);
+        }
+        return refs;
+    }
+
+
+    private static void addReference(List<TextReference> aRefs, int aColumn, String aItem,
+            @Nullable Short aIndex, @Nullable Short aOffset, @Nullable Short aLength)
+    {
+        if (aIndex != null && aOffset != null && aLength != null && aLength != 0)
+        {
+            aRefs.add(new TextReference(aColumn, aItem, aIndex, aOffset, aLength));
+        }
+    }
+
+
+    /**
+     * Reads the text SAS stored after the data pages when a reference needs it (FR-D14), then
+     * checks every reference once: one pointing at a text subheader the file does not hold, or a
+     * slice outside its text subheader, is refused, never read as empty (FR-D2). The pass runs only
+     * when a reference points past the text subheaders read so far and pages follow the last one
+     * read; without a reopener such a file is refused.
+     */
+    private static void resolveTrailingText(DatasetBdat dataset,
+            @Nullable BdatSourceReopener aReopener)
+        throws IOException
+    {
+        List<TextReference> refs = textReferences(dataset);
+        int needed = -1;
+        for (TextReference r : refs)
+        {
+            needed = Math.max(needed, r.index());
+        }
+        long held = dataset.getStringSubHeaders().count();
+        if (needed >= held && dataset.metadataPageCount < dataset.header3.getPageCount())
+        {
+            if (aReopener == null)
+            {
+                TextReference first = firstUnresolved(refs, held);
+                throw new IOException(first.subject() + " is in text subheader " + first.index()
+                        + ", but the pages before the first rows hold only " + held
+                        + " text subheader(s); the text lies after the data pages, and the stream"
+                        + " cannot be read again (no BdatSourceReopener was given)");
+            }
+            readTrailingText(dataset, aReopener, needed);
+            held = dataset.getStringSubHeaders().count();
         }
 
-        // The parse decodes no metadata text with the file's charset, at any log level: the caller
-        // may override that charset after the parse (DatasetBdat.setTextCharset), and a strict
-        // decode here would fail before it could. The label is logged as its raw bytes.
-        if (LOGGER.isDebugEnabled() && dataset.rowSizeSubHeader != null)
+        List<TextSubHeader> texts = dataset.getStringSubHeaders().toList();
+        for (TextReference r : refs)
         {
-            LOGGER.debug("dataset strings: comp: {} label (raw bytes): {} proc: {}",
-                    dataset.getCompression(),
-                    dataset.rawSubHeaderText(0, dataset.rowSizeSubHeader.getLabelOffset(),
-                            dataset.rowSizeSubHeader.getLabelLength()),
-                    dataset.getCreatorProcess());
+            if (r.index() < 0 || r.index() >= held)
+            {
+                throw new IOException(r.subject() + " is in text subheader " + r.index()
+                        + ", but the file holds only " + held + " text subheader(s)");
+            }
+            TextSubHeader text = texts.get(r.index());
+            if (!text.holdsSlice(r.offset(), r.length()))
+            {
+                throw new IOException(r.subject() + " (text subheader " + r.index() + ", offset "
+                        + r.offset() + ", length " + r.length() + ") lies outside that text"
+                        + " subheader's " + text.getString().length() + " bytes");
+            }
         }
+    }
 
+
+    private static TextReference firstUnresolved(List<TextReference> aRefs, long aHeld)
+    {
+        for (TextReference r : aRefs)
+        {
+            if (r.index() >= aHeld)
+            {
+                return r;
+            }
+        }
+        throw new IllegalStateException("no unresolved reference");
+    }
+
+
+    /**
+     * The second read (FR-D14): opens the source again, refuses it if its header is not the one the
+     * first read parsed, skips the pages already read and collects the column text subheaders of
+     * the META / AMD pages after them - only uncompressed pointers the classifier types as text, so
+     * a compressed row is never taken for one - until the text subheader {@code aNeeded} is held or
+     * the last page is read. Every other page is skipped after its header; the pages read here are
+     * not kept.
+     */
+    private static void readTrailingText(DatasetBdat dataset, BdatSourceReopener aReopener,
+            int aNeeded)
+        throws IOException
+    {
+        long pageCount = dataset.header3.getPageCount();
+        int pageSize = dataset.header3.pageSize;
+        int pageHeaderSize = dataset.getPageHeaderByteCount();
+        long held = dataset.getStringSubHeaders().count();
+        try (InputStream raw = aReopener.open();
+                PositionAwareInputStream in = new PositionAwareInputStream(raw))
+        {
+            DatasetBdat again = new DatasetBdat();
+            readHeaders(again, in);
+            String changed = headerChange(dataset, again);
+            if (changed != null)
+            {
+                throw new IOException("The source changed between the two reads: the reopened"
+                        + " source's " + changed + " differs from the first read's");
+            }
+            in.skipNBytes(dataset.header3.headerSize + dataset.metadataPageCount * pageSize
+                    - in.getPosition());
+            for (long p = dataset.metadataPageCount; p < pageCount && aNeeded >= held; p++)
+            {
+                byte[] buffer = new byte[pageSize];
+                IOUtils.readFully(in, buffer, 0, pageHeaderSize);
+                PageHeader header = dataset.getStruct(PageHeader32.class, PageHeader64.class)
+                        .unpackEntity(new SeekableByteArrayInputStream(buffer));
+                PageType type = header.getPageType();
+                if (type == null || !type.meta || type.data)
+                {
+                    in.skipNBytes((long) pageSize - pageHeaderSize);
+                    continue;
+                }
+                IOUtils.readFully(in, buffer, pageHeaderSize, pageSize - pageHeaderSize);
+                held += collectTrailingText(dataset, buffer,
+                        dataset.header3.headerSize + p * pageSize);
+            }
+        }
+    }
+
+
+    /**
+     * The column text subheaders of one META / AMD page read by the second read, appended to
+     * {@code dataset.trailingTextSubHeaders}.
+     *
+     * @return how many were appended
+     */
+    static int collectTrailingText(DatasetBdat dataset, byte[] aPage, long aStartByte)
+        throws IOException
+    {
+        Page page = new Page(dataset);
+        page.startByte = aStartByte;
+        // the page wraps a byte array and holds no resource
+        @SuppressWarnings("PMD.CloseResource")
+        SeekableByteArrayInputStream pageStream = new SeekableByteArrayInputStream(aPage);
+        page.pageBuffer = pageStream;
+        page.setHeader(
+                dataset.getStruct(PageHeader32.class, PageHeader64.class).unpackEntity(pageStream));
+        loadPageSubHeaderPointers(dataset, page);
+        int added = 0;
+        for (SubHeaderPointer pointer : page.getSubHeaderPointers())
+        {
+            if (pointer.getSignature() == SubHeaderSignature.STRING
+                    && pointer.getCompressionType() == CompressionType.NONE)
+            {
+                pageStream.seek(pointer.getPageOffset() + dataset.header1.getIntegerLength());
+                processTextSubHeader(dataset, page, pointer, pageStream);
+                dataset.trailingTextSubHeaders.add((TextSubHeader) pointer.subHeader);
+                added++;
+            }
+        }
+        return added;
+    }
+
+
+    /**
+     * What differs between the header of the first read and the reopened one: header size, page
+     * size, page count, created and modified timestamps; {@code null} if none does.
+     */
+    private static @Nullable String headerChange(DatasetBdat aFirst, DatasetBdat aAgain)
+    {
+        Header3 a = aFirst.header3;
+        Header3 b = aAgain.header3;
+        if (!Objects.equals(a.headerSize, b.headerSize))
+        {
+            return "header size (" + b.headerSize + " vs " + a.headerSize + ")";
+        }
+        if (!Objects.equals(a.pageSize, b.pageSize))
+        {
+            return "page size (" + b.pageSize + " vs " + a.pageSize + ")";
+        }
+        if (!Objects.equals(a.getPageCount(), b.getPageCount()))
+        {
+            return "page count (" + b.getPageCount() + " vs " + a.getPageCount() + ")";
+        }
+        if (!Objects.equals(a.createdTimestamp, b.createdTimestamp))
+        {
+            return "created timestamp";
+        }
+        if (!Objects.equals(a.modifiedTimestamp, b.modifiedTimestamp))
+        {
+            return "modified timestamp";
+        }
+        return null;
+    }
+
+
+    /** The column count check: every column needs a name, attributes and formats and labels. */
+    private static void checkColumnCount(DatasetBdat dataset)
+    {
         // The column size subheader holds the column count. The row size subheader's two
         // "column count" fields are not a split of it: SAS 9.4 stores there how many format and
         // label subheaders sit on the first and the second page carrying any, so they add up to
@@ -441,8 +734,6 @@ public class ParserBdat implements Parser
                     + " columns, but " + names + " names, " + attributes + " attributes and "
                     + formatsAndLabels + " formats and labels");
         }
-
-        return dataset;
     }
 
 
@@ -507,39 +798,55 @@ public class ParserBdat implements Parser
             page.getSubHeaderPointers().add(pointer);
         }
 
-        // Determine the signature for each pointer
+        // Determine the signature for each pointer; a truncated one gets none
         for (SubHeaderPointer pointer : page.getSubHeaderPointers())
         {
-            if (pointer.getCompressionType() == CompressionType.TRUNCATED)
+            if (pointer.getCompressionType() != CompressionType.TRUNCATED)
             {
-                continue;
+                pointer.setSignature(classifySubHeader(dataset, page.pageBuffer, pointer));
             }
-
-            // A pointer shorter than a signature is no subheader, so it is not probed for one: a
-            // compressed row can be 2 bytes long, and SAS packs the rows of a later page from the
-            // page end, so a probe there would read past the page (CMP-F3).
-            SubHeaderSignature type = null;
-            if (pointer.getLength() >= dataset.header1.getIntegerLength())
-            {
-                long seekTo = pointer.getPageOffset();
-                page.pageBuffer.seek(seekTo);
-
-                Number signature = (Number) Struct.unpack(dataset.header1.getIntegerTokenType(),
-                        dataset.getByteOrder(), page.pageBuffer);
-                type = SubHeaderSignature.fromId(signature.longValue());
-            }
-
-            if (type == null && dataset.getCompressed() && (pointer
-                    .getCompressionType() == CompressionType.COMPRESSED
-                    || (pointer.getCompressionType() == CompressionType.NONE
-                            && Long.compare(pointer.getLength(), dataset.getRowLength()) == 0))
-                    && pointer.getCategory() == SubHeaderCategory.B)
-            {
-                type = SubHeaderSignature.DATA;
-            }
-
-            pointer.setSignature(type);
         }
+    }
+
+
+    /**
+     * Classifies one subheader pointer - the one classifier the metadata loop, the lazy page load
+     * ({@link #loadPageSubHeaderPointers}) and the trailing-text pass share (FR-D14 AM-D3). A
+     * pointer at least a signature long is read for one, which leaves {@code aPage} right after it;
+     * a shorter pointer is no subheader and is not probed: a compressed row can be 2 bytes long,
+     * and SAS packs the rows of a later page from the page end, so a probe there would read past
+     * the page (CMP-F3). With no known signature, a category-B pointer of a compressed file is a
+     * row stored as a subheader: compressed (compression type 4), or uncompressed with the row's
+     * length. Stateless: it also runs on the parallel loader's worker threads.
+     *
+     * @return the signature, {@link SubHeaderSignature#DATA} for a row, or {@code null} for a
+     *         truncated pointer or an unknown signature
+     */
+    static @Nullable SubHeaderSignature classifySubHeader(DatasetBdat dataset,
+            SeekableByteArrayInputStream aPage, SubHeaderPointer aPointer)
+        throws IOException
+    {
+        if (aPointer.getCompressionType() == CompressionType.TRUNCATED)
+        {
+            return null;
+        }
+        SubHeaderSignature type = null;
+        if (aPointer.getLength() >= dataset.header1.getIntegerLength())
+        {
+            aPage.seek(aPointer.getPageOffset());
+            Number signature = (Number) Struct.unpack(dataset.header1.getIntegerTokenType(),
+                    dataset.getByteOrder(), aPage);
+            type = SubHeaderSignature.fromId(signature.longValue());
+        }
+        if (type == null && dataset.getCompressed()
+                && (aPointer.getCompressionType() == CompressionType.COMPRESSED
+                        || (aPointer.getCompressionType() == CompressionType.NONE
+                                && Long.compare(aPointer.getLength(), dataset.getRowLength()) == 0))
+                && aPointer.getCategory() == SubHeaderCategory.B)
+        {
+            type = SubHeaderSignature.DATA;
+        }
+        return type;
     }
 
 

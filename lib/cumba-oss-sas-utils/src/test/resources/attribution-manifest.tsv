@@ -19,6 +19,7 @@ net/cumba/sasutils/TextDecodingException.java	ORIGINAL	Added by P300 as part of 
 net/cumba/sasutils/Variable.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/VariableType.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/bdat/BdatPageProducer.java	ORIGINAL	Added by P300 as part of this module
+net/cumba/sasutils/bdat/BdatSourceReopener.java	ORIGINAL	Added by P300 as part of this module
 net/cumba/sasutils/bdat/ColumnAttributes.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/bdat/ColumnAttributesSubHeader.java	DERIVED	Derived from theshoeshiner/sas-utils
 net/cumba/sasutils/bdat/ColumnName.java	DERIVED	Derived from theshoeshiner/sas-utils

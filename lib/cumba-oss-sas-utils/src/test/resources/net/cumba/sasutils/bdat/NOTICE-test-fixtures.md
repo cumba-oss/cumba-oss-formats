@@ -2,9 +2,10 @@
 
 Every `.sas7bdat` file in this directory is an input fixture of this module's SAS7BDAT tests. None
 is part of any shipped artifact; the attribution manifest of this module covers shipped sources
-only, which is why the notice lives beside the files instead. 21 of the 24 files are third-party
+only, which is why the notice lives beside the files instead. 22 of the 25 files are third-party
 test data, used unchanged: each is byte-identical to the upstream file or files named below. The
-other three are not from either upstream (see the last section).
+other three are not from either upstream (see the last section). The SAS-written files in the
+subdirectories (`sas-oracle*/`) carry their own `README.md`.
 
 | fixture | theshoeshiner/sas-utils file | EPAM parso 2.0.14 file | licence |
 |---|---|---|---|
@@ -29,6 +30,7 @@ other three are not from either upstream (see the last section).
 | `numeric1_15x4733.sas7bdat` | `numeric1_15x4733.sas7bdat` | — | Apache-2.0 |
 | `numeric2_59x630.sas7bdat` | `numeric2_59x630.sas7bdat` | — | Apache-2.0 |
 | `time_23x435.sas7bdat` | `time_23x435.sas7bdat` | — | Apache-2.0 |
+| `54-class.sas7bdat` | — | `bugs/54-class.sas7bdat` | Apache-2.0 |
 | `abcd_plain.sas7bdat` | — | — | see below |
 | `abcd_char.sas7bdat` | — | — | see below |
 | `abcd_bin.sas7bdat` | — | — | see below |
@@ -40,7 +42,11 @@ other three are not from either upstream (see the last section).
   repository carries no `LICENSE` file. Where the seven files that only it carries were made
   before they entered that repository is not known.
 - EPAM parso: https://github.com/epam/parso (Apache-2.0), files under
-  `src/test/resources/sas7bdat/` at tag `v2.0.14` (git blob ids compared). The 14 files in the
+  `src/test/resources/sas7bdat/` at tag `v2.0.14` (git blob ids compared), and
+  `src/test/resources/bugs/54-class.sas7bdat` at the same tag (sha256
+  `71d650944cf3b54df815ad32c2275452b456e517ef0f605f6cbc7387e39a8fde` compared): SASHELP.CLASS
+  (19 rows), compressed, 64-bit big-endian, written by SAS 9.0401M6, whose two format names lie on
+  a trailing AMD page; it is also in this stack's `cumba-parso` module under the same name. The 14 files in the
   table that both upstreams carry are the same bytes under two names; sas-utils presumably took
   them from parso. They carry the parso names in this stack's `cumba-parso` module.
   `64_numeric4_11x729.sas7bdat` and `extend_yes_11x729.sas7bdat` are byte-identical to each other.

@@ -675,7 +675,7 @@ class HeaderStructTest
         sh.setUnknown14((short) 0);
         sh.setUnknown15((short) 0);
         sh.setUnknown16((short) 4);
-        sh.setUnknown17((short) 0);
+        sh.setLabelIndex((short) 0);
         sh.setUnknown18((short) 0);
         sh.setUnknown20((short) 0);
         sh.setUnknown21((short) 0);
@@ -737,7 +737,7 @@ class HeaderStructTest
         assertEquals((short) 4, sh.getUnknown16());
         assertEquals((short) 0, sh.getUnknown14());
         assertEquals((short) 0, sh.getUnknown15());
-        assertEquals((short) 0, sh.getUnknown17());
+        assertEquals((short) 0, sh.getLabelIndex());
         assertEquals((short) 0, sh.getUnknown18());
         assertEquals((short) 0, sh.getUnknown20());
         assertEquals((short) 0, sh.getUnknown21());
