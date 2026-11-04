@@ -308,8 +308,8 @@ class RleCompressorControlCodeTest
         for (int i = 0; i < literal; i++)
         {
             expected[i] = (byte) (i % 251);
-            row[2 + i] = expected[i];
         }
+        System.arraycopy(expected, 0, row, 2, literal);
 
         assertArrayEquals(expected, compressor.decompressRow(literal, row));
     }

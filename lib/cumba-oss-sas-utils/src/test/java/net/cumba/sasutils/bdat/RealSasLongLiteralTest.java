@@ -81,7 +81,7 @@ class RealSasLongLiteralTest
         StringBuilder lit = new StringBuilder();
         for (int k = 1; k <= 9000; k++)
         {
-            lit.append((char) (65 + (7 * k) % 26));
+            lit.append((char) (65 + 7 * k % 26));
         }
         rows.add(new String[]
         {
