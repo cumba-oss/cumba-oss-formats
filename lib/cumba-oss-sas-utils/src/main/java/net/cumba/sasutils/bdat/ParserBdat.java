@@ -515,12 +515,19 @@ public class ParserBdat implements Parser
                 continue;
             }
 
-            long seekTo = pointer.getPageOffset();
-            page.pageBuffer.seek(seekTo);
+            // A pointer shorter than a signature is no subheader, so it is not probed for one: a
+            // compressed row can be 2 bytes long, and SAS packs the rows of a later page from the
+            // page end, so a probe there would read past the page (CMP-F3).
+            SubHeaderSignature type = null;
+            if (pointer.getLength() >= dataset.header1.getIntegerLength())
+            {
+                long seekTo = pointer.getPageOffset();
+                page.pageBuffer.seek(seekTo);
 
-            Number signature = (Number) Struct.unpack(dataset.header1.getIntegerTokenType(),
-                    dataset.getByteOrder(), page.pageBuffer);
-            SubHeaderSignature type = SubHeaderSignature.fromId(signature.longValue());
+                Number signature = (Number) Struct.unpack(dataset.header1.getIntegerTokenType(),
+                        dataset.getByteOrder(), page.pageBuffer);
+                type = SubHeaderSignature.fromId(signature.longValue());
+            }
 
             if (type == null && dataset.getCompressed() && (pointer
                     .getCompressionType() == CompressionType.COMPRESSED
