@@ -44,8 +44,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  * extend the same pattern to every RLE command SAS emits for literal stretches of length 1..400,
  * literal-then-run rows and runs of length 1..300: each {@code *_char} file must decode to its
  * {@code *_plain} twin and to the values the generating program defines, and a census of the
- * control nibbles pins which commands SAS actually wrote - in particular that it never wrote the
- * literal-copy codes {@code 0x2n} / {@code 0x3n}, whose meaning is not confirmed by SAS output.
+ * control nibbles pins which commands SAS actually wrote into these files - none of {@code 0x1n} /
+ * {@code 0x2n} / {@code 0x3n}, because their literals are too short. SAS does write {@code 0x1n}
+ * and {@code 0x2n} for longer literals ({@code long_c}, and {@code long2_c} in
+ * {@code sas-oracle-long/}, {@link RealSasLongLiteralTest}); {@code 0x3n} no SAS file has shown.
  */
 class RealSasCompressionTest
 {
@@ -128,10 +130,12 @@ class RealSasCompressionTest
     /**
      * Pins which RLE commands SAS 9.4 wrote into the oracle files, by high nibble of the control
      * byte. The load-bearing facts: literal stretches of 65..400 bytes (lengths 96..111 included,
-     * the range a one-byte {@code 0x2n} copy could encode) all came out as {@code 0x0n}, and no
-     * {@code 0x1n}, {@code 0x2n} or {@code 0x3n} command occurs. The walk is independent of the
-     * reader: it parses the page and subheader layout itself and must consume every compressed row
-     * exactly, decoding it to the dataset's row length.
+     * the range a one-byte {@code 0x2n} copy could encode) all came out as {@code 0x0n}, and these
+     * files hold no {@code 0x1n}, {@code 0x2n} or {@code 0x3n} command (their literals are too
+     * short; SAS writes {@code 0x1n} / {@code 0x2n} for longer ones,
+     * {@link RealSasLongLiteralTest}). The walk is independent of the reader: it parses the page
+     * and subheader layout itself and must consume every compressed row exactly, decoding it to the
+     * dataset's row length.
      */
     @Test
     void sasOracleControlNibbleCensus(@TempDir Path aDir) throws IOException
@@ -272,7 +276,13 @@ class RealSasCompressionTest
                 produced += operand + 64 + low * 256;
                 at += 2 + operand + 64 + low * 256;
             }
-            case 0x1, 0x2, 0x3 ->
+            case 0x1, 0x2 ->
+            {
+                // the long literal families SAS writes past 4 159 / 8 255 bytes (CMP-16)
+                produced += operand + 64 + control * 256;
+                at += 2 + operand + 64 + control * 256;
+            }
+            case 0x3 ->
             {
                 // Not seen from SAS; the cursor after it is unknown, so the row ends here and the
                 // census assertion reports the code.

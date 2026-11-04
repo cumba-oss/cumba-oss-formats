@@ -263,17 +263,17 @@ class RleCompressorControlCodeTest
 
 
     /**
-     * 0x2n / 0x3n: refused as a format error naming the byte and its offset. SAS 9.4 writes neither
-     * (the {@code sas-oracle/} census in {@link RealSasCompressionTest}), and no reading of them is
-     * confirmed by SAS output, so decoding them by any guessed rule would be expecting input SAS
-     * does not write. A short literal comes first so the offset is not trivially 0.
+     * 0x3n: refused as a format error naming the byte and its offset. No SAS-written file shows a
+     * 0x3n command, so decoding it by a guessed rule would be expecting input SAS has not been seen
+     * to write (Q4 / SO3, narrowed by PLAN-feature-bdat-compression CMP-16: SAS 9.4 does write
+     * 0x2n). A short literal comes first so the offset is not trivially 0.
      */
     @ParameterizedTest
     @ValueSource(ints =
     {
-            0x20, 0x23, 0x2F, 0x30, 0x3F
+            0x30, 0x3F
     })
-    void controlBytes0x20And0x30_areRefusedAsAFormatError(int aControl)
+    void controlBytes0x3n_areRefusedAsAFormatError(int aControl)
     {
         byte[] row =
         {
@@ -283,17 +283,41 @@ class RleCompressorControlCodeTest
         IOException e = assertThrows(IOException.class, () -> compressor.decompressRow(64, row));
 
         assertEquals("Unsupported RLE control byte 0x" + Integer.toHexString(aControl)
-                + " at position 4: SAS writes no 0x2n / 0x3n command", e.getMessage());
+                + " at position 4: SAS writes no 0x3n command", e.getMessage());
     }
 
 
     /**
-     * The old reading (a literal of <code>operand + 64 + controlByte * 256</code> bytes, the 0x0n
-     * arithmetic applied to the whole byte) decoded 0x20 silently whenever the row held 8256 more
-     * bytes. It must be refused there too, not only where that reading ran off the row.
+     * 0x2n: a literal of {@code (b * 256) + operand + 64} bytes, the 0x0n / 0x1n arithmetic over
+     * the whole byte - the reading SAS's own {@code long2_c} confirms (a 9 001-byte literal written
+     * as {@code 0x22 0xE9}, owner SAS step 3).
      */
+    @ParameterizedTest
+    @ValueSource(ints =
+    {
+            0x20, 0x23, 0x2F
+    })
+    void controlBytes0x2n_decodeAsALongLiteral(int aControl) throws IOException
+    {
+        int operand = 0x17;
+        int literal = aControl * 256 + operand + 64;
+        byte[] row = new byte[2 + literal];
+        row[0] = (byte) aControl;
+        row[1] = (byte) operand;
+        byte[] expected = new byte[literal];
+        for (int i = 0; i < literal; i++)
+        {
+            expected[i] = (byte) (i % 251);
+            row[2 + i] = expected[i];
+        }
+
+        assertArrayEquals(expected, compressor.decompressRow(literal, row));
+    }
+
+
+    /** The old Q4 pin's 8 256-byte row: 0x20 with operand 0 now decodes the long literal. */
     @Test
-    void controlByte0x20_isRefusedWhereTheOldLongLiteralReadingFits()
+    void controlByte0x20_decodesTheLongLiteral() throws IOException
     {
         int literal = 64 + 0x20 * 256;
         byte[] row = new byte[2 + literal];
@@ -303,11 +327,50 @@ class RleCompressorControlCodeTest
             row[2 + i] = (byte) (i % 251);
         }
 
-        IOException e = assertThrows(IOException.class,
-                () -> compressor.decompressRow(literal, row));
+        assertArrayEquals(Arrays.copyOfRange(row, 2, row.length),
+                compressor.decompressRow(literal, row));
+    }
 
-        assertEquals("Unsupported RLE control byte 0x20 at position 0: SAS writes no 0x2n / 0x3n"
-                + " command", e.getMessage());
+
+    /**
+     * A literal command whose length runs past the compressed row is a format error naming it, not
+     * an unchecked {@code ArrayIndexOutOfBoundsException} (the old Q4 pin row, kept: confirmation
+     * look MEDIUM-2) - for 0x2n and, on the same unchecked copy, for 0x0n and 0x1n.
+     */
+    @ParameterizedTest
+    @ValueSource(ints =
+    {
+            0x20, 0x23, 0x2F, 0x00, 0x10
+    })
+    void controlBytes0x2n_onAShortRow_areATruncatedLiteral(int aControl)
+    {
+        byte[] row =
+        {
+                (byte) 0x82, 0x41, 0x42, 0x43, (byte) aControl, 0x00, 0x41, 0x42
+        };
+
+        IOException e = assertThrows(IOException.class,
+                () -> compressor.decompressRow(1 << 15, row));
+
+        int needs = aControl * 256 + 64;
+        assertEquals("Truncated RLE literal at position 4: control byte 0x"
+                + Integer.toHexString(aControl) + " needs " + needs
+                + " source bytes but only 2 remain", e.getMessage());
+    }
+
+
+    /** A literal whose source bytes are present but which overruns the decoded row is refused. */
+    @Test
+    void literalOverrunningTheResult_isATruncatedLiteral()
+    {
+        byte[] row = new byte[2 + 65];
+        row[0] = 0x00;
+        row[1] = 0x01;
+
+        IOException e = assertThrows(IOException.class, () -> compressor.decompressRow(64, row));
+
+        assertEquals("Truncated RLE literal at position 0: control byte 0x0 needs 65 result bytes"
+                + " but only 64 remain", e.getMessage());
     }
 
 }

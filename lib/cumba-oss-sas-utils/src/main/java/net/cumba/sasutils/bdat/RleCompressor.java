@@ -26,6 +26,30 @@ public class RleCompressor implements Compressor
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RleCompressor.class);
 
+    /**
+     * A literal running past the compressed row, or past the decoded row it is written into, is a
+     * format error - never an unchecked {@code ArrayIndexOutOfBoundsException} (the copy below is
+     * unchecked) and never a silently short or overlong row (CMP-16, confirmation look MEDIUM-2).
+     */
+    private static void literalBounds(int aAt, int aCount, int aSourceLeft, int aResultLeft,
+            byte aControl)
+        throws IOException
+    {
+        if (aCount > aSourceLeft)
+        {
+            throw new IOException("Truncated RLE literal at position " + aAt + ": control byte 0x"
+                    + Integer.toHexString(aControl & 0xFF) + " needs " + aCount
+                    + " source bytes but only " + Math.max(aSourceLeft, 0) + " remain");
+        }
+        if (aCount > aResultLeft)
+        {
+            throw new IOException("Truncated RLE literal at position " + aAt + ": control byte 0x"
+                    + Integer.toHexString(aControl & 0xFF) + " needs " + aCount
+                    + " result bytes but only " + aResultLeft + " remain");
+        }
+    }
+
+
     @Override
     @SuppressWarnings("PMD.UselessParentheses")
     public byte[] decompressRow(int resultLength, byte[] row) throws IOException
@@ -41,34 +65,36 @@ public class RleCompressor implements Compressor
             int countOfBytesToCopy;
             switch (controlByte)
             {
-            case 0x30, 0x20 ->
+            case 0x30 ->
             {
-                // Refused, not decoded (register Q4, owner ruling SO3 (c), 2026-10-15). SAS 9.4
-                // writes neither: in the SAS-written test files (sas-oracle/) every literal of
-                // 65..400 bytes is a 0x0n command, including 96..111, which a one-byte 0x2n copy
-                // could have encoded. No reading is confirmed by SAS output - this arm used to
-                // apply the 0x0n arithmetic to the whole byte (a literal of at least 8256 bytes),
-                // ReadStat reads 0x2n as a 96 + n copy with no operand byte, and nothing defines
-                // 0x3n - so a guessed decoding would be expecting input SAS does not write. The
-                // old reading threw an unchecked ArrayIndexOutOfBoundsException on an ordinary
-                // row and decoded silently on a row long enough to hold the copy.
+                // Refused, not decoded (register Q4, owner ruling SO3 (c), 2026-10-15, narrowed by
+                // PLAN-feature-bdat-compression CMP-16): no SAS-written file shows a 0x3n command
+                // (its literal would be 12 352..16 447 bytes long), so a guessed decoding would be
+                // expecting input SAS has not been seen to write - a code no witness confirms fails
+                // loud. SAS 9.4 DOES write 0x2n (below).
                 throw new IOException("Unsupported RLE control byte 0x"
                         + Integer.toHexString(row[currentByteIndex] & 0xFF) + " at position "
-                        + currentByteIndex + ": SAS writes no 0x2n / 0x3n command");
+                        + currentByteIndex + ": SAS writes no 0x3n command");
             }
-            case 0x10, 0x00 ->
+            case 0x20, 0x10, 0x00 ->
             {
-                // 0x0n: a literal of operand + 64 + n * 256 bytes, the reading the SAS-written
-                // files confirm. 0x1n adds 4096 (the whole byte times 256); no SAS-written file
-                // confirms it yet, because the oracle rows are shorter than the 4160 bytes it
-                // needs - it is kept as it was, outside Q4.
+                // A literal of operand + 64 + (control byte) * 256 bytes: the 14-bit length over
+                // the
+                // whole byte. SAS-written files confirm every family: 0x0n (literals of 65..4 159),
+                // 0x1n (owner SAS step 2 long_c: 0x10 0x00 = 4 160 bytes) and 0x2n (owner SAS step
+                // 3
+                // long2_c: 0x22 0xE9 = 9 001 bytes). Until 2026-11-04 0x2n was refused as a code
+                // SAS
+                // was believed not to write (Q4); long2_c disproved that premise (CMP-F2).
                 if (currentByteIndex == length - 1)
                 {
                     throw new IOException("Truncated RLE control byte at position "
                             + currentByteIndex + " of " + length);
                 }
                 countOfBytesToCopy = (row[currentByteIndex + 1] & 0xFF) + 64
-                        + row[currentByteIndex] * 256;
+                        + (row[currentByteIndex] & 0xFF) * 256;
+                literalBounds(currentByteIndex, countOfBytesToCopy, length - (currentByteIndex + 2),
+                        resultLength - currentResultArrayIndex, row[currentByteIndex]);
                 System.arraycopy(row, currentByteIndex + 2, resultByteArray,
                         currentResultArrayIndex, countOfBytesToCopy);
                 currentByteIndex += countOfBytesToCopy + 1;
