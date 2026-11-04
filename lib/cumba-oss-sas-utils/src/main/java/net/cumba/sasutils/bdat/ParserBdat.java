@@ -621,11 +621,15 @@ public class ParserBdat implements Parser
             }
             in.skipNBytes(dataset.header3.headerSize + dataset.metadataPageCount * pageSize
                     - in.getPosition());
+            // one buffer for every page: a page read here is not kept, and the text subheaders
+            // taken from it copy their text out of it
+            byte[] buffer = new byte[pageSize];
+            Struct<PageHeader> headerStruct = dataset.getStruct(PageHeader32.class,
+                    PageHeader64.class);
             for (long p = dataset.metadataPageCount; p < pageCount && aNeeded >= held; p++)
             {
-                byte[] buffer = new byte[pageSize];
                 IOUtils.readFully(in, buffer, 0, pageHeaderSize);
-                PageHeader header = dataset.getStruct(PageHeader32.class, PageHeader64.class)
+                PageHeader header = headerStruct
                         .unpackEntity(new SeekableByteArrayInputStream(buffer));
                 PageType type = header.getPageType();
                 if (type == null || !type.meta || type.data)
