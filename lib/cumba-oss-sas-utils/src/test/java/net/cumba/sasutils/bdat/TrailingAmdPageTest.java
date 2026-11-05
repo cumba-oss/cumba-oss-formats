@@ -240,6 +240,8 @@ class TrailingAmdPageTest
         String m = e.getMessage();
         assertTrue(m.contains("Column 1") && m.contains("label") && m.contains("text subheader 1")
                 && m.contains("cannot be read again"), m);
+        // a bare stream cannot tell trailing text from a corrupt index: the cause is a "may"
+        assertTrue(m.contains("the text may lie after the data pages"), m);
     }
 
 

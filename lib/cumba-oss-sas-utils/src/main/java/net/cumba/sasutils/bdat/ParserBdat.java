@@ -553,8 +553,8 @@ public class ParserBdat implements Parser
                 TextReference first = firstUnresolved(refs, held);
                 throw new IOException(first.subject() + " is in text subheader " + first.index()
                         + ", but the pages before the first rows hold only " + held
-                        + " text subheader(s); the text lies after the data pages, and the stream"
-                        + " cannot be read again (no BdatSourceReopener was given)");
+                        + " text subheader(s); the text may lie after the data pages, and the"
+                        + " stream cannot be read again (no BdatSourceReopener was given)");
             }
             readTrailingText(dataset, aReopener, needed);
             held = dataset.getStringSubHeaders().count();
