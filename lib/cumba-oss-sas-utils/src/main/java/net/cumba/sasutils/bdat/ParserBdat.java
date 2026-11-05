@@ -263,6 +263,7 @@ public class ParserBdat implements Parser
         DatasetBdat dataset = new DatasetBdat(lib, file);
         readHeaders(dataset, aStream);
         parseMetadataPages(dataset, aStream);
+        requireRowSize(dataset, -1);
 
         // If all pages were meta (e.g. compressed files), metadataPageCount was never set
         if (dataset.metadataPageCount < 0)
@@ -289,6 +290,24 @@ public class ParserBdat implements Parser
 
         checkColumnCount(dataset);
         return dataset;
+    }
+
+
+    /**
+     * Refuses a file whose pages read so far hold no row size subheader (SAS writes it first on
+     * page 1): every page and the rows depend on its row length and counts.
+     *
+     * @param aPage
+     *            the 0-based page that needs it, or -1 for the metadata pages as a whole
+     */
+    private static void requireRowSize(DatasetBdat dataset, int aPage) throws IOException
+    {
+        if (dataset.rowSizeSubHeader == null)
+        {
+            throw new IOException((aPage < 0 ? "The metadata pages hold"
+                    : "Page " + (aPage + 1) + " is read before the file holds")
+                    + " no row size subheader; the file is not a valid SAS7BDAT file");
+        }
     }
 
 
@@ -450,10 +469,13 @@ public class ParserBdat implements Parser
 
                     }
 
+                    // No text is decoded here: the compression method is a reference the
+                    // load-time check (resolveTrailingText) has not validated yet.
                     LOGGER.trace("done with sub header pointers");
-                    LOGGER.trace("compression: {}", dataset.getCompression());
 
                 }
+
+                requireRowSize(dataset, p);
 
                 // Read deleted record bitmap for pages with deleted records (Mixed2, Data2)
                 page.readDeletedMarkers();
@@ -486,7 +508,8 @@ public class ParserBdat implements Parser
 
     /**
      * Every reference with text (length &gt; 0) a parsed dataset resolves: per column its name,
-     * format and label, then the dataset label.
+     * format and label, then the dataset label and the compression method, creator process and
+     * creator software, which SAS stores in text subheader 0.
      */
     private static List<TextReference> textReferences(DatasetBdat dataset)
     {
@@ -513,6 +536,12 @@ public class ParserBdat implements Parser
         {
             addReference(refs, 0, "dataset label", rowSize.labelIndex, rowSize.labelOffset,
                     rowSize.labelLength);
+            addReference(refs, 0, "compression method", (short) 0, rowSize.compressionMethodOffset,
+                    rowSize.compressionMethodLength);
+            addReference(refs, 0, "creator process", (short) 0, rowSize.creatorProcOffset,
+                    rowSize.creatorProcLength);
+            addReference(refs, 0, "creator software", (short) 0, rowSize.creatorSoftwareOffset,
+                    rowSize.creatorSoftwareLength);
         }
         return refs;
     }
@@ -845,7 +874,9 @@ public class ParserBdat implements Parser
                     dataset.getByteOrder(), aPage);
             type = SubHeaderSignature.fromId(signature.longValue());
         }
-        if (type == null && dataset.getCompressed()
+        // Before the row size subheader is read nothing can be a row; the parse then refuses the
+        // file (requireRowSize).
+        if (type == null && dataset.rowSizeSubHeader != null && dataset.getCompressed()
                 && (aPointer.getCompressionType() == CompressionType.COMPRESSED
                         || (aPointer.getCompressionType() == CompressionType.NONE
                                 && Long.compare(aPointer.getLength(), dataset.getRowLength()) == 0))

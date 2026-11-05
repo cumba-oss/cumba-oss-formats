@@ -436,8 +436,10 @@ public class DatasetBdat extends Dataset
      *            whether to strip trailing whitespace; leading whitespace is always kept
      * @return the string, or empty when {@code length} is 0 or there is no text subheader at {@code
      * index} (never the case for a reference of a parsed dataset: the parser refuses a file whose
-     *         names, labels, formats or dataset label point at a text subheader it does not hold,
-     *         or outside one)
+     *         names, labels, formats, dataset label, compression method or creator strings point at
+     *         a text subheader it does not hold, or outside one)
+     * @throws IllegalArgumentException
+     *             if {@code index} is negative
      * @throws StringIndexOutOfBoundsException
      *             if the slice lies outside the text subheader
      * @throws UncheckedIOException
@@ -463,6 +465,10 @@ public class DatasetBdat extends Dataset
     private Optional<String> getSubHeaderString(int index, int start, int length, boolean trim,
             Charset aCharset)
     {
+        if (index < 0)
+        {
+            throw new IllegalArgumentException("text subheader index " + index + " is negative");
+        }
         if (length == 0)
         {
             return Optional.empty();

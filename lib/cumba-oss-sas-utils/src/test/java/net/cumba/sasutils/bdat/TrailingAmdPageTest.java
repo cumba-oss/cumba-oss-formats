@@ -366,7 +366,151 @@ class TrailingAmdPageTest
         }
     }
 
+
+    /**
+     * The row size subheader's references into text subheader 0 (compression method, creator
+     * process, creator software) are checked at load like the column text: a slice past the text or
+     * with a negative length is an IOException naming the item, never a raw
+     * StringIndexOutOfBoundsException. The compression method also pins the end-of-meta-page path,
+     * which evaluated it at the default log level before the check ran.
+     */
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            "compression method", "creator process", "creator software"
+    })
+    void rowSizeTextSlicePastTextSubheaderZero_isRefused(String aItem) throws IOException
+    {
+        byte[] bytes = gunzip("amd_zero_pdef");
+        int at = rowSizeFieldOffset(bytes, aItem);
+        int textLength = textSubheaderZeroLength(bytes);
+        short offset = (short) 12;
+        short length = (short) (textLength + 1);
+        putShort(bytes, at, offset);
+        putShort(bytes, at + 2, length);
+        assertRefusedRowSizeSlice(bytes, aItem, offset, length);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings =
+    {
+            "compression method", "creator process", "creator software"
+    })
+    void rowSizeTextSliceWithANegativeLength_isRefused(String aItem) throws IOException
+    {
+        byte[] bytes = gunzip("amd_zero_pdef");
+        int at = rowSizeFieldOffset(bytes, aItem);
+        short offset = (short) 12;
+        short length = (short) -1;
+        putShort(bytes, at, offset);
+        putShort(bytes, at + 2, length);
+        assertRefusedRowSizeSlice(bytes, aItem, offset, length);
+    }
+
+
+    /** A META page before the row size subheader is read must not dereference the missing one. */
+    @Test
+    void aFileWithoutARowSizeSubheader_isRefusedAsAnIOException() throws IOException
+    {
+        byte[] bytes = gunzip("amd_zero_pdef");
+        int rowSize = rowSizeSubHeader(bytes);
+        // an unknown signature: the pointer is skipped, so no row size subheader is ever read
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putLong(rowSize, 0x0123456789ABCDEFL);
+        IOException e = assertThrows(IOException.class,
+                () -> new ParserBdat().parseDataset(new ByteArrayInputStream(bytes)));
+        assertTrue(e.getMessage().contains("row size subheader"), e.getMessage());
+    }
+
+
+    @Test
+    void aNegativeTextSubheaderIndex_isRefusedNamingIt() throws IOException
+    {
+        DatasetBdat dataset = new ParserBdat().parseDataset(gunzipStream("amd_zero_pdef"));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> dataset.getSubHeaderString(-1, 12, 4));
+        assertTrue(e.getMessage().contains("text subheader index -1"), e.getMessage());
+    }
+
     // ---------------------------------------------------------------------------------------------
+
+
+    private static void assertRefusedRowSizeSlice(byte[] aBytes, String aItem, int aOffset,
+            int aLength)
+    {
+        IOException e = assertThrows(IOException.class,
+                () -> new ParserBdat().parseDataset(new ByteArrayInputStream(aBytes)));
+        String m = e.getMessage();
+        assertTrue(m.contains("The " + aItem) && m.contains("text subheader 0")
+                && m.contains("offset " + aOffset) && m.contains("length " + aLength), m);
+    }
+
+
+    /**
+     * The offset of an item's offset field in page 1's row size subheader (64-bit LE; its length
+     * field follows), checked against what the unpatched file parses to.
+     */
+    private static int rowSizeFieldOffset(byte[] aFile, String aItem) throws IOException
+    {
+        RowSizeSubHeader parsed = new ParserBdat()
+                .parseDataset(new ByteArrayInputStream(aFile)).rowSizeSubHeader;
+        int field;
+        short offset;
+        short length;
+        switch (aItem)
+        {
+        case "creator software" ->
+        {
+            field = 686;
+            offset = parsed.creatorSoftwareOffset;
+            length = parsed.creatorSoftwareLength;
+        }
+        case "compression method" ->
+        {
+            field = 692;
+            offset = parsed.compressionMethodOffset;
+            length = parsed.compressionMethodLength;
+        }
+        case "creator process" ->
+        {
+            field = 704;
+            offset = parsed.creatorProcOffset;
+            length = parsed.creatorProcLength;
+        }
+        default -> throw new AssertionError(aItem);
+        }
+        int at = rowSizeSubHeader(aFile) + field;
+        ByteBuffer b = ByteBuffer.wrap(aFile).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(offset, b.getShort(at), aItem + " offset field");
+        assertEquals(length, b.getShort(at + 2), aItem + " length field");
+        return at;
+    }
+
+
+    private static int textSubheaderZeroLength(byte[] aFile) throws IOException
+    {
+        return new ParserBdat().parseDataset(new ByteArrayInputStream(aFile)).getStringSubHeaders()
+                .findFirst().orElseThrow().getString().length();
+    }
+
+
+    /** The offset of the row size subheader on page 1 (64-bit LE). */
+    private static int rowSizeSubHeader(byte[] aFile)
+    {
+        ByteBuffer b = ByteBuffer.wrap(aFile).order(ByteOrder.LITTLE_ENDIAN);
+        int headerLength = b.getInt(200);
+        int count = b.getShort(headerLength + 36) & 0xFFFF;
+        for (int i = 0; i < count; i++)
+        {
+            int at = headerLength + 40 + 24 * i;
+            int offset = (int) b.getLong(at);
+            if (aFile[at + 16] != 1 && b.getLong(headerLength + offset) == 0x00000000F7F7F7F7L)
+            {
+                return headerLength + offset;
+            }
+        }
+        throw new AssertionError("no row size subheader on page 1");
+    }
 
 
     private static void assertRefusedSlice(byte[] aBytes, int aIndex, int aOffset, int aLength)
