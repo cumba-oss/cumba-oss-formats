@@ -36,9 +36,12 @@ import org.jspecify.annotations.Nullable;
  * <li><b>Header-record end.</b> The only thing that ends a member's rows is the next member's
  * {@value XptConstants#HEADER_TAG} record. The discriminator is the FULL 20-byte tag - never a
  * prefix match - completed from the stream via pushback when it straddles two frames.</li>
- * <li><b>Blank padding.</b> ASCII blanks before that tag, or a whole blank frame, are record
- * padding, not data: the XPORT v5 layout pads a member's data section to an 80-byte RECORD boundary
- * rather than to an observation boundary.</li>
+ * <li><b>Blank padding.</b> ASCII blanks before that tag are record padding, not data: the XPORT v5
+ * layout pads a member's data section to an 80-byte RECORD boundary rather than to an observation
+ * boundary. A whole all-blank frame is padding only where padding can be: inside the member's last
+ * 80-byte record, with only blanks after it up to that record's end. Anywhere else it is an
+ * observation whose values are all blank (character blanks, as SAS writes an all-missing character
+ * row), and it is returned as data.</li>
  * </ol>
  */
 public class ObservationFrameReaderXpt
@@ -50,6 +53,15 @@ public class ObservationFrameReaderXpt
     /** Length of {@link XptConstants#HEADER_TAG} in bytes - it is pure 7-bit ASCII. */
     private static final int HEADER_TAG_LENGTH = XptConstants.HEADER_TAG.length();
 
+    /** Every XPT record is 80 bytes long (TS-140), and a member's data section starts on one. */
+    private static final int RECORD_LENGTH = 80;
+
+    /**
+     * The most the reader ever reads ahead and pushes back: the blanks up to the end of the current
+     * record (fewer than {@value #RECORD_LENGTH}) plus a full header tag.
+     */
+    private static final int MAX_LOOKAHEAD = RECORD_LENGTH + HEADER_TAG_LENGTH;
+
     /** The tag is pure 7-bit ASCII, so ISO-8859-1 and ASCII encode it identically. */
     private final byte[] headerBytes = XptConstants.HEADER_TAG
             .getBytes(StandardCharsets.ISO_8859_1);
@@ -58,15 +70,26 @@ public class ObservationFrameReaderXpt
 
     private final byte[] buffer;
 
+    /** Reused by {@link #isTrailingPadding(long)}, so a run of blank rows allocates nothing. */
+    private final byte[] lookahead = new byte[MAX_LOOKAHEAD];
+
     private final int observationSize;
+
+    /**
+     * Bytes of the member's data section consumed by full frames so far. The section starts on an
+     * 80-byte record boundary, so this modulo {@value #RECORD_LENGTH} is the position inside the
+     * current record.
+     */
+    private long dataOffset;
 
     /**
      * Positions the reader on the member's first observation.
      *
      * @param aInput
      *            the stream holding the whole XPT library; the reader takes ownership of the
-     *            member's observation section and reads at most {@value XptConstants#HEADER_TAG}
-     *            bytes past its end (pushed back when they turn out not to end it).
+     *            member's observation section and reads at most the rest of the current record plus
+     *            the {@value XptConstants#HEADER_TAG} bytes past its end (pushed back whether or
+     *            not they turn out to end it).
      * @param aObservationSize
      *            the packed byte size of one observation of this member.
      * @param aObservationStartByte
@@ -81,8 +104,9 @@ public class ObservationFrameReaderXpt
         // A HEADER RECORD tag can straddle two observation-sized reads, and the comparison in
         // nextFrame() then needs bytes that are not in the buffer yet. Pushback lets it complete
         // the 20-byte tag from the stream and give the bytes back when they turn out to be real
-        // observation data, so the discriminator stays the FULL tag - never a prefix.
-        input = new PushbackInputStream(aInput, HEADER_TAG_LENGTH);
+        // observation data, so the discriminator stays the FULL tag - never a prefix. The same
+        // pushback serves isTrailingPadding()'s look past a blank frame to its record's end.
+        input = new PushbackInputStream(aInput, MAX_LOOKAHEAD);
         observationSize = aObservationSize;
         buffer = new byte[aObservationSize];
         IOUtils.skip(input, aObservationStartByte);
@@ -123,6 +147,8 @@ public class ObservationFrameReaderXpt
             }
             return null;
         }
+        long frameStart = dataOffset;
+        dataOffset += observationSize;
         for (int i = 0; i < buffer.length; i++)
         {
             byte b = buffer[i];
@@ -139,9 +165,80 @@ public class ObservationFrameReaderXpt
                 return buffer;
             }
         }
-        // A whole all-blank frame is the trailing record padding of the member's last data
-        // record: the member has no more rows.
-        return null;
+        // A whole all-blank frame is an observation whose values are all blank, unless it can
+        // only be the padding of the member's last record.
+        return isTrailingPadding(frameStart) ? null : buffer;
+    }
+
+
+    /**
+     * Whether the all-blank frame just read, which began {@code aFrameStart} bytes into the data
+     * section, is the trailing record padding of the member rather than an observation.
+     *
+     * <p>
+     * TS-140 allows blank padding in exactly one place: "There is ASCII blank padding at the end of
+     * the last record if necessary." So padding is shorter than one 80-byte record and lies wholly
+     * inside the member's last record. A blank frame is padding only when all of these hold:
+     * </p>
+     * <ol>
+     * <li>an observation is shorter than a record - otherwise padding (fewer than 80 bytes) can
+     * never fill a whole frame;</li>
+     * <li>the frame lies inside one record - a frame that starts in an earlier record holds bytes
+     * before any padding could begin;</li>
+     * <li>only blanks follow it up to that record's end; and</li>
+     * <li>that record is the member's last: the stream ends there, or the next member's full
+     * {@value XptConstants#HEADER_TAG} begins there.</li>
+     * </ol>
+     *
+     * <p>
+     * Everything else is data, whatever its position. Even then the bytes cannot tell a final
+     * all-blank observation that meets all four conditions from padding - a 3-row member whose last
+     * row is blank is byte for byte a 2-row member with more padding - and that one case is read as
+     * padding, as ReadStat does. Every byte looked at past the frame is pushed back.
+     * </p>
+     *
+     * @param aFrameStart
+     *            the offset of the frame in the member's data section.
+     * @return {@code true} when the frame ends the member's rows.
+     * @throws IOException
+     *             if reading ahead fails.
+     */
+    private boolean isTrailingPadding(long aFrameStart) throws IOException
+    {
+        if (observationSize >= RECORD_LENGTH)
+        {
+            return false;
+        }
+        long recordEnd = (aFrameStart / RECORD_LENGTH + 1) * RECORD_LENGTH;
+        long frameEnd = aFrameStart + observationSize;
+        if (frameEnd > recordEnd)
+        {
+            return false;
+        }
+        int toRecordEnd = (int) (recordEnd - frameEnd);
+        int wanted = toRecordEnd + HEADER_TAG_LENGTH;
+        int read = IOUtils.read(input, lookahead, 0, wanted);
+        try
+        {
+            for (int i = 0; i < Math.min(read, toRecordEnd); i++)
+            {
+                if (lookahead[i] != SENTINEL)
+                {
+                    return false;
+                }
+            }
+            // The stream ends at (or, blank-padded short, before) the record's end, or the next
+            // member's header record starts exactly there.
+            return read <= toRecordEnd || (read == wanted && Arrays.equals(lookahead, toRecordEnd,
+                    wanted, headerBytes, 0, HEADER_TAG_LENGTH));
+        }
+        finally
+        {
+            if (read > 0)
+            {
+                input.unread(lookahead, 0, read);
+            }
+        }
     }
 
 
