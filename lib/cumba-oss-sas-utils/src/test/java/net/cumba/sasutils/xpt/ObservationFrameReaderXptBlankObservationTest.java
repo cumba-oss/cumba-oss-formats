@@ -30,11 +30,12 @@ import org.junit.jupiter.api.Test;
  * {@code generate-blank-observation-fixtures.py} beside them - synthetic, all-character values, not
  * this product's writer. The expected row counts were cross-checked against three independent
  * readers: ReadStat (via {@code haven::read_xpt} 2.5.5 and {@code pyreadstat.read_xport} 1.3.7) and
- * R's {@code foreign::read.xport} 0.8.91. They agree with every count asserted here except the two
- * noted on their tests: ReadStat drops every trailing blank row and does not stop at a member
- * boundary. pandas is not a usable witness for counts: for observations of up to 80 bytes its
- * {@code _record_count} subtracts every 8-byte-aligned group of blanks in the file's last 80 bytes
- * as "padding", so it undercounts any such file whose last card holds blanks.
+ * R's {@code foreign::read.xport} 0.8.91. They agree with every count asserted here except where
+ * noted on a test: ReadStat drops every trailing blank row, does not always stop at a member
+ * boundary and reads only the first member of the wide two-member fixtures. pandas is not a usable
+ * witness for counts: for observations of up to 80 bytes its {@code _record_count} subtracts every
+ * 8-byte-aligned group of blanks in the file's last 80 bytes as "padding", so it undercounts any
+ * such file whose last card holds blanks.
  * </p>
  */
 class ObservationFrameReaderXptBlankObservationTest
@@ -153,6 +154,70 @@ class ObservationFrameReaderXptBlankObservationTest
                 rows(library.getDatasets().get(0)));
         assertEquals(List.of(List.of("A", "alpha"), List.of("B", "beta")),
                 rows(library.getDatasets().get(1)));
+    }
+
+
+    /**
+     * 20-byte observations, 4 rows = exactly one record, the last TWO blank. Byte for byte a 2-row
+     * member padded with 40 blanks, so the whole trailing run of blank rows inside the last record
+     * is read as padding - not only the final row. ReadStat and {@code foreign::read.xport}: 2.
+     */
+    @Test
+    void aTrailingRunOfBlankObservationsInsideTheLastRecordIsReadAsPadding() throws IOException
+    {
+        List<List<String>> rows = onlyMemberRows("blank_run_in_final_record.xpt");
+
+        assertEquals(List.of(List.of("1", "first"), List.of("2", "second")), rows);
+    }
+
+
+    /**
+     * 80-byte observations, 3 rows = exactly three records, no padding, the last row blank. Padding
+     * is shorter than one record, so a blank frame of a whole record is never padding: the row is
+     * kept. The boundary of the "observation shorter than a record" condition.
+     * {@code foreign::read.xport}: 3; ReadStat 2 (it drops every trailing blank row).
+     */
+    @Test
+    void aBlankLastObservationOfAWholeRecordIsARow() throws IOException
+    {
+        List<List<String>> rows = onlyMemberRows("obs80_blank_last.xpt");
+
+        assertEquals(List.of(List.of("1", "first"), List.of("2", "second"), BLANK), rows);
+    }
+
+
+    /**
+     * Member WIDE (1000-byte observations, 2 rows, no padding) and member SMALL (one row): all of
+     * SMALL - its header records and its data - is 720 bytes, fewer than one WIDE observation, so
+     * WIDE's last read comes back short and starts with SMALL's HEADER RECORD tag. That is the end
+     * of WIDE's rows, not a truncated file. {@code foreign::read.xport}: 2 + 1; ReadStat (first
+     * member only): 2.
+     */
+    @Test
+    void aShortReadHoldingTheNextMembersHeaderTagEndsAWideMember() throws IOException
+    {
+        LibraryXpt library = new ParserXpt().parseLibrary(fixture("wide_then_small.xpt"));
+
+        assertEquals(List.of(List.of("a1", "b1", "c1", "d1", "e1"),
+                List.of("a2", "b2", "c2", "d2", "e2")), rows(library.getDatasets().get(0)));
+        assertEquals(List.of(List.of("S1")), rows(library.getDatasets().get(1)));
+    }
+
+
+    /**
+     * As above with one WIDE row padded by 40 blanks: the short read holds the padding, then
+     * SMALL's tag. {@code foreign::read.xport}: 1 + 1; ReadStat (first member only): 1.
+     */
+    @Test
+    void aShortReadHoldingPaddingAndTheNextMembersHeaderTagEndsAWideMember() throws IOException
+    {
+        LibraryXpt library = new ParserXpt().parseLibrary(fixture("wide_padded_then_small.xpt"));
+        assertEquals(List.of("WIDE", "SMALL"),
+                library.getDatasets().stream().map(DatasetXpt::getName).toList());
+
+        assertEquals(List.of(List.of("a1", "b1", "c1", "d1", "e1")),
+                rows(library.getDatasets().get(0)));
+        assertEquals(List.of(List.of("S1")), rows(library.getDatasets().get(1)));
     }
 
     // ------------------------------------------------------------------ helpers

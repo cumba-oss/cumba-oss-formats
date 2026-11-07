@@ -1,7 +1,8 @@
 # Blank-observation fixtures
 
 Input fixtures of `ObservationFrameReaderXptBlankObservationTest`. They pin where an all-blank
-observation-sized frame is a row and where it is record padding. TS-140 allows blank padding in one
+observation-sized frame is a row and where it is record padding, and that a short last read holding
+the next member's header tag ends a wide member rather than reading as a truncated file. TS-140 allows blank padding in one
 place only - "There is ASCII blank padding at the end of the last record if necessary. There is no
 special trailing record." - so a blank frame is padding only inside the member's last 80-byte
 record, with nothing but blanks after it up to that record's end. None of the files is part of any
@@ -20,6 +21,10 @@ values, no third-party data. Rerunning the script reproduces them byte for byte.
 | `blank_last_in_final_record.xpt` | `8b295418d5ef23109f19bd9498eeb9a3` | the last of 3, wholly inside the last record (20-byte observations): indistinguishable from padding | 2 / 2 / 2 |
 | `last_card_blank_tail.xpt` | `c6d45a9f119543a675a4d1fd116e9c34` | none; the last card ends in blank 8-byte groups, no padding (40-byte observations) | 4 / 4 / 4 (pandas 3.1.1: 3) |
 | `blank_mid_twomembers.xpt` | `4fde8fb57f241974a719850d2e416db6` | the second of 3 in member ONE, then member TWO with 2 rows | 57 (no member boundary) / 3 + 2 / 3 + 2 |
+| `blank_run_in_final_record.xpt` | `1683742bb2cd60d68456016e6d6e5b87` | the last TWO of 4, a trailing run wholly inside the last record (20-byte observations): the whole run reads as padding | 2 / 2 / 2 |
+| `obs80_blank_last.xpt` | `57269c5df0fabf34075cbb2f1df20879` | the last of 3, filling a whole record (80-byte observations, no padding): never padding | 2 / 3 / 3 |
+| `wide_then_small.xpt` | `4807e30f82f70ac25a8f4216fb8726a8` | none; member WIDE (1000-byte observations, 2 rows, unpadded), then member SMALL (1 row, 720 bytes in all): WIDE's last read is short and starts with SMALL's tag | 2 (first member only) / 2 + 1 / 2 + 1 |
+| `wide_padded_then_small.xpt` | `30f7940ca221d9fd22d00749cf52bdc8` | none; as above with one WIDE row and 40 bytes of padding before SMALL's tag | 1 (first member only) / 1 + 1 / 1 + 1 |
 
 The authority for the record layout is SAS: TS-140. ReadStat and `foreign` are secondary
 cross-checks, not the oracle: ReadStat drops every trailing blank row wherever it starts and does not

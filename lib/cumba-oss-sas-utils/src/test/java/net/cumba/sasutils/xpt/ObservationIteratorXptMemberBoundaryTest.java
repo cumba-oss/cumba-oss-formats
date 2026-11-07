@@ -272,6 +272,27 @@ class ObservationIteratorXptMemberBoundaryTest
                 e.getCause().getMessage());
     }
 
+
+    @Test
+    void aShortTailHoldingOnlyPartOfAHeaderTagIsStillReportedAsTruncation()
+    {
+        // A short read may end a member at the next member's header tag - but only at the FULL
+        // tag. The first observation leaves "*******" at buffer offsets 13..19; the short tail is
+        // the tag's first 13 bytes. Comparing the stale buffer bytes past the end of the read
+        // would complete the tag and swallow the truncation.
+        DatasetXpt ds = mockDataset(30);
+        byte[] first = concat(fill(13, 'x'), fill(7, '*'), fill(10, 'x'));
+        byte[] data = concat(first, XptConstants.HEADER_TAG.substring(0, 13).getBytes(ISO_8859_1));
+
+        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data));
+        assertNotNull(iter.next());
+        IllegalStateException e = assertThrows(IllegalStateException.class, iter::hasNext);
+        assertInstanceOf(XptFormatException.class, e.getCause());
+        assertTrue(e.getCause().getMessage().contains("Truncated XPT file"),
+                e.getCause().getMessage());
+    }
+
     // ------------------------------------------------------------------ helpers
 
 

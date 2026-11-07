@@ -27,10 +27,12 @@ import org.jspecify.annotations.Nullable;
  * without re-implementing any format knowledge:
  * </p>
  * <ol>
- * <li><b>Truncated tail.</b> A short final read only happens at end of stream (the next member's
- * header record would always supply more bytes). XPT pads the last data record with ASCII blanks,
- * so a short all-blank tail is a clean end - but any observation DATA in it means the stream stops
- * in the middle of an observation, i.e. the file is truncated. XPT stores no row count, so nothing
+ * <li><b>Truncated tail.</b> A short read only happens at end of stream. It is a clean end when all
+ * it holds is ASCII blank padding, or blank padding followed by the next member's full
+ * {@value XptConstants#HEADER_TAG} - everything that follows a WIDE member's data (the next
+ * member's header records and its data) can be fewer bytes than one of its observations, so the
+ * next member's tag may well arrive in a short read. Any other byte in it means the stream stops in
+ * the middle of an observation, i.e. the file is truncated. XPT stores no row count, so nothing
  * downstream could ever notice the lost rows: the truncation fails loudly here rather than silently
  * dropping a partial row.</li>
  * <li><b>Header-record end.</b> The only thing that ends a member's rows is the next member's
@@ -129,17 +131,25 @@ public class ObservationFrameReaderXpt
         int read = IOUtils.read(input, buffer);
         if (read != observationSize)
         {
-            // IOUtils.read only comes back short at end of stream, and the next member's header
-            // record would always supply another 80 bytes - so a short read is the end of the
-            // file. XPT pads the last data record with ASCII blanks, so a short all-blank tail is
-            // a clean end; any DATA in it means the stream stops in the middle of an observation,
-            // i.e. the file is truncated. XPT records no row count, so nothing downstream could
-            // ever notice the lost rows: the truncation has to fail here rather than silently
-            // drop a partial row.
+            // IOUtils.read only comes back short at end of stream: the rest of the file is
+            // shorter than one observation. XPT pads the last data record with ASCII blanks, so a
+            // short all-blank tail is a clean end. So is blank padding followed by the next
+            // member's FULL header tag: a wide member's observation can be longer than all of
+            // the next member's header records and data together (a 1000-byte observation
+            // followed by a one-row member of 720 bytes). Any other DATA in it means the stream
+            // stops in the middle of an observation, i.e. the file is truncated. XPT records no
+            // row count, so nothing downstream could ever notice the lost rows: the truncation
+            // has to fail here rather than silently drop a partial row.
             for (int i = 0; i < read; i++)
             {
-                if (buffer[i] != SENTINEL)
+                byte b = buffer[i];
+                if (b != SENTINEL)
                 {
+                    if (b == 'H' && startsHeaderRecordAt(i, read))
+                    {
+                        // the next member's header record, not data --> the member's rows end
+                        return null;
+                    }
                     throw new XptFormatException(
                             "Truncated XPT file: the stream ends %d byte(s) into an observation of %d bytes."
                                     .formatted(read, observationSize));
@@ -157,7 +167,7 @@ public class ObservationFrameReaderXpt
                 // 'H' == the first byte of "HEADER RECORD*******": this member's observation
                 // section has ended and the next library record starts inside this read.
                 // Everything before i is record padding.
-                if (b == 'H' && startsHeaderRecordAt(i))
+                if (b == 'H' && startsHeaderRecordAt(i, buffer.length))
                 {
                     // a header record, not data --> the member's rows end here
                     return null;
@@ -191,11 +201,34 @@ public class ObservationFrameReaderXpt
      * </ol>
      *
      * <p>
-     * Everything else is data, whatever its position. Even then the bytes cannot tell a final
-     * all-blank observation that meets all four conditions from padding - a 3-row member whose last
-     * row is blank is byte for byte a 2-row member with more padding - and that one case is read as
-     * padding, as ReadStat does. Every byte looked at past the frame is pushed back.
+     * Everything else is data, whatever its position. Even then the bytes cannot tell a trailing
+     * run of all-blank observations that lies wholly inside the member's last record from padding -
+     * a 3-row member whose last row is blank is byte for byte a 2-row member with more padding, and
+     * a 4-row member whose last two rows are blank is byte for byte the same 2-row member - so
+     * EVERY blank observation of such a run is read as padding (each frame of the run meets all
+     * four conditions on its own), as ReadStat and {@code foreign::read.xport} do. Every byte
+     * looked at past the frame is pushed back.
      * </p>
+     *
+     * <p>
+     * Two layouts TS-140 never writes are read as follows, deliberately:
+     * </p>
+     * <ul>
+     * <li><b>The stream ends inside the last record.</b> TS-140 pads every record to 80 bytes, so a
+     * stream that ends before the end of the record holding a blank frame (with only blanks up to
+     * where it ends) is not a TS-140 file. It is a deliberate leniency to read it as if the stream
+     * ended at the record's end: the blank frame is padding and the member ends cleanly. The
+     * short-read path in {@link #nextFrame()} is lenient in the same way about a partial frame of
+     * blanks. Unpadded in-memory streams in this module's tests rely on it. The price is that a
+     * file truncated inside a run of blanks in its last record loses those blank rows silently,
+     * where a strict reader would refuse it.</li>
+     * <li><b>More than one record of trailing blanks.</b> Padding is shorter than one record, so a
+     * blank frame in any record but the last is never padding: a section followed by several whole
+     * records of blanks reads every blank frame before the last record as an observation of blanks
+     * (an observation of 20 bytes, two rows, then blanks to byte 240 and the end of the stream
+     * reads as 2 rows and 6 blank rows, and the last record's blank frames as padding). The reader
+     * does not guess which of those blanks a writer meant as rows.</li>
+     * </ul>
      *
      * @param aFrameStart
      *            the offset of the frame in the member's data section.
@@ -253,8 +286,9 @@ public class ObservationFrameReaderXpt
 
 
     /**
-     * Whether the bytes at {@code aIndex} in {@link #buffer} begin the
-     * {@value XptConstants#HEADER_TAG} record that terminates a member's observation section.
+     * Whether the bytes at {@code aIndex} in {@link #buffer}, of which the first {@code aLength}
+     * are valid, begin the {@value XptConstants#HEADER_TAG} record that terminates a member's
+     * observation section.
      *
      * <p>
      * The XPORT v5 layout pads a member's data section to an 80-byte RECORD boundary rather than to
@@ -272,16 +306,25 @@ public class ObservationFrameReaderXpt
      * last byte would end the member early and silently drop every remaining row.
      * </p>
      *
+     * <p>
+     * A short read at end of stream holds only {@code aLength} valid bytes; the bytes past them are
+     * stale and never compared. A tag cut off by the end of the stream reads nothing more from the
+     * stream, so it is not a tag - the caller reports the truncation.
+     * </p>
+     *
      * @param aIndex
      *            the index in {@link #buffer} of the candidate first tag byte.
+     * @param aLength
+     *            the number of valid bytes in {@link #buffer}: its length after a full read, the
+     *            byte count of a short one.
      * @return {@code true} when the full tag is present (in the buffer, or completed from the
      *         stream); {@code false} for observation data.
      * @throws IOException
      *             if completing the tag from the stream fails.
      */
-    private boolean startsHeaderRecordAt(int aIndex) throws IOException
+    private boolean startsHeaderRecordAt(int aIndex, int aLength) throws IOException
     {
-        int inBuffer = buffer.length - aIndex;
+        int inBuffer = aLength - aIndex;
         int compare = Math.min(inBuffer, HEADER_TAG_LENGTH);
         if (!Arrays.equals(buffer, aIndex, aIndex + compare, headerBytes, 0, compare))
         {

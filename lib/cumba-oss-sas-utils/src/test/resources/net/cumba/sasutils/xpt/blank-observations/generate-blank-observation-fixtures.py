@@ -121,6 +121,29 @@ FIXTURES = {
                                   [('1', 'one'), BLANK, ('3', 'three')]),
                                  ('TWO', [(8, 'ID'), (12, 'TXT')],
                                   [('A', 'alpha'), ('B', 'beta')])],
+    # 20-byte observations, 4 rows = 80 bytes = exactly one record, the last TWO blank. Byte for
+    # byte a 2-row member padded with 40 blanks: the whole trailing run of blank rows inside the
+    # last record is read as padding, not only the last row.
+    'blank_run_in_final_record.xpt': [('BRUNT', [(8, 'ID'), (12, 'TXT')],
+                                       [('1', 'first'), ('2', 'second'), BLANK, BLANK])],
+    # 80-byte observations, 3 rows = 240 bytes = exactly three records, no padding, the last row
+    # blank. Padding is shorter than one record, so a blank 80-byte frame is never padding: 3 rows.
+    # The boundary of the "observation shorter than a record" condition.
+    'obs80_blank_last.xpt': [('OBS80', [(8, 'ID'), (72, 'TXT')],
+                              [('1', 'first'), ('2', 'second'), BLANK])],
+    # Two members. WIDE: five 200-byte variables = 1000-byte observations, 2 rows = 2000 bytes =
+    # exactly 25 records, no padding. SMALL: one 8-byte variable, 1 row - its header records,
+    # NAMESTR and padded data are 720 bytes, fewer than one WIDE observation, so WIDE's third read
+    # comes back SHORT and starts with SMALL's HEADER RECORD tag.
+    'wide_then_small.xpt': [('WIDE', [(200, 'A'), (200, 'B'), (200, 'C'), (200, 'D'), (200, 'E')],
+                             [('a1', 'b1', 'c1', 'd1', 'e1'), ('a2', 'b2', 'c2', 'd2', 'e2')]),
+                            ('SMALL', [(8, 'ID')], [('S1',)])],
+    # The same with ONE WIDE row: 1000 bytes padded to 1040, so the short read holds 40 blanks of
+    # padding before SMALL's tag.
+    'wide_padded_then_small.xpt': [('WIDE', [(200, 'A'), (200, 'B'), (200, 'C'), (200, 'D'),
+                                             (200, 'E')],
+                                    [('a1', 'b1', 'c1', 'd1', 'e1')]),
+                                   ('SMALL', [(8, 'ID')], [('S1',)])],
 }
 
 here = os.path.dirname(os.path.abspath(__file__))
