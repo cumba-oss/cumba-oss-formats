@@ -34,7 +34,9 @@ import org.junit.jupiter.api.Test;
  * member's rows - the reader must recognise the next member's header record, and because the
  * padding runs to an 80-byte RECORD boundary rather than to an observation boundary, that tag can
  * begin at <em>any</em> offset inside an observation-sized read, including one where it is only
- * partly there.
+ * partly there. It always begins on an 80-byte record boundary of the data section, though, so the
+ * in-memory layouts below put it there, as a TS-140 writer would; the same text anywhere else is a
+ * character value.
  * </p>
  *
  * <p>
@@ -142,12 +144,12 @@ class ObservationIteratorXptMemberBoundaryTest
     @Test
     void aHeaderTagFillingTheWholeBufferIsNotAnObservation()
     {
-        // observationSize == the tag length: the tag starts at index 0 and ends at the buffer's
-        // last byte.
+        // observationSize == the tag length: four rows fill the first record exactly, so the tag
+        // starts at index 0 of the fifth read and ends at the buffer's last byte.
         DatasetXpt ds = mockDataset(XptConstants.HEADER_TAG.length());
-        byte[] data = concat(fill(XptConstants.HEADER_TAG.length(), 'A'), tag());
+        byte[] data = concat(fill(80, 'A'), tag(), fill(60, ' '));
 
-        assertEquals(1, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+        assertEquals(4, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data))));
     }
 
@@ -155,12 +157,12 @@ class ObservationIteratorXptMemberBoundaryTest
     @Test
     void aHeaderTagExactlyFillingTheRestOfTheBufferIsNotAnObservation()
     {
-        // 25-byte observations with 5 bytes of padding: all 20 tag bytes are present, and the
-        // tag ends exactly on the buffer's last byte.
+        // 25-byte observations, 3 rows = 75 bytes and 5 bytes of padding: the fourth read holds
+        // the padding and all 20 tag bytes, the tag ending exactly on the buffer's last byte.
         DatasetXpt ds = mockDataset(25);
-        byte[] data = concat(fill(25, 'A'), fill(5, ' '), tag());
+        byte[] data = concat(fill(75, 'A'), fill(5, ' '), tag(), fill(60, ' '));
 
-        assertEquals(1, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+        assertEquals(3, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data))));
     }
 
@@ -168,12 +170,13 @@ class ObservationIteratorXptMemberBoundaryTest
     @Test
     void aHeaderTagSplitAcrossTwoReadsIsNotAnObservation()
     {
-        // 30-byte observations with 20 bytes of padding: only the first 10 bytes of the tag are
-        // in the buffer, the other 10 have to come from the stream.
+        // 30-byte observations, 2 rows = 60 bytes and 20 bytes of padding: the third read holds
+        // the padding and only the first 10 bytes of the tag, the other 10 have to come from the
+        // stream.
         DatasetXpt ds = mockDataset(30);
-        byte[] data = concat(fill(30, 'A'), fill(20, ' '), tag(), fill(60, ' '));
+        byte[] data = concat(fill(60, 'A'), fill(20, ' '), tag(), fill(60, ' '));
 
-        assertEquals(1, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+        assertEquals(2, drain(new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data))));
     }
 
@@ -183,14 +186,47 @@ class ObservationIteratorXptMemberBoundaryTest
     {
         // The discriminator must stay the FULL 20-byte tag. A prefix match would end the member
         // early on an ordinary character value that happens to share the tag's opening bytes,
-        // silently dropping every remaining row.
-        DatasetXpt ds = mockDataset(25);
-        byte[] lookalike = "HEADER RECORD**HELLO12345".getBytes(ISO_8859_1);
-        assertEquals(25, lookalike.length);
+        // silently dropping every remaining row. The look-alike starts a record, where a real
+        // tag could be.
+        DatasetXpt ds = mockDataset(20);
+        byte[] lookalike = "HEADER RECORD**HELLO".getBytes(ISO_8859_1);
+        assertEquals(20, lookalike.length);
 
         ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
-                new ByteArrayInputStream(concat(fill(25, 'A'), lookalike)));
-        assertEquals(2, drain(iter), "a tag look-alike is data, not a header");
+                new ByteArrayInputStream(concat(fill(80, 'A'), lookalike, fill(60, ' '))));
+        assertEquals(5, drain(iter), "a tag look-alike is data, not a header");
+    }
+
+
+    @Test
+    void theFullHeaderTagTextInsideARecordIsAnObservation()
+    {
+        // A row whose value is exactly the tag text, at offset 20 of the data section: not on a
+        // record boundary, so it cannot be a header record - the parser would not see a member
+        // there either. Ending the member at it dropped this row and every row after it.
+        DatasetXpt ds = mockDataset(20);
+        byte[] data = concat(fill(20, 'A'), tag(), fill(20, 'C'), fill(20, ' '));
+
+        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data));
+        assertEquals(List.of("A".repeat(20), XptConstants.HEADER_TAG, "C".repeat(20)),
+                values(iter));
+    }
+
+
+    @Test
+    void theFullHeaderTagTextAfterBlanksInsideARecordIsAnObservation()
+    {
+        // As above with the tag text after leading blanks in a 30-byte row (offset 37): the first
+        // non-blank byte of the read starts the tag text, which is still not a record start.
+        DatasetXpt ds = mockDataset(30);
+        byte[] data = concat(fill(30, 'A'), fill(7, ' '), tag(), fill(3, 'X'), fill(30, 'C'),
+                fill(70, ' '));
+
+        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data));
+        assertEquals(List.of("A".repeat(30), XptConstants.HEADER_TAG + "XXX", "C".repeat(30)),
+                values(iter));
     }
 
 
@@ -199,23 +235,17 @@ class ObservationIteratorXptMemberBoundaryTest
     {
         // Completing a split tag reads ahead. When those bytes turn out not to complete the tag
         // they are observation data and must reappear in the following rows - otherwise the fix
-        // for the split case would itself lose data.
+        // for the split case would itself lose data. The tag's first 10 bytes start the second
+        // record, where a real tag could be.
         DatasetXpt ds = mockDataset(30);
-        byte[] data = concat(fill(30, 'A'), fill(20, ' '), "HEADER REC".getBytes(ISO_8859_1),
-                fill(30, 'B'));
+        byte[] data = concat(fill(60, 'A'), fill(20, ' '), "HEADER REC".getBytes(ISO_8859_1),
+                fill(30, 'B'), fill(40, ' '));
 
         ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data));
-        List<String> values = new ArrayList<>();
-        while (iter.hasNext())
-        {
-            values.add(String.valueOf(iter.next().getValues().values().iterator().next()).strip());
-        }
 
-        assertEquals(3, values.size());
-        assertEquals("A".repeat(30), values.get(0));
-        assertEquals("HEADER REC", values.get(1));
-        assertEquals("B".repeat(30), values.get(2));
+        assertEquals(List.of("A".repeat(30), "A".repeat(30), "HEADER REC", "B".repeat(30)),
+                values(iter));
     }
 
 
@@ -226,11 +256,11 @@ class ObservationIteratorXptMemberBoundaryTest
         // too, so a caller that goes on reading the same stream - as a library scan for the next
         // member does - still finds the header record whole rather than ten bytes into it.
         DatasetXpt ds = mockDataset(30);
-        byte[] data = concat(fill(30, 'A'), fill(20, ' '), tag(), fill(60, ' '));
+        byte[] data = concat(fill(60, 'A'), fill(20, ' '), tag(), fill(60, ' '));
 
         ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
                 new ByteArrayInputStream(data));
-        assertEquals(1, drain(iter));
+        assertEquals(2, drain(iter));
 
         // 20 blanks plus the tag's first 10 bytes were in the buffer; the other 10 were read to
         // complete the comparison and must be back on the stream.
@@ -277,23 +307,102 @@ class ObservationIteratorXptMemberBoundaryTest
     void aShortTailHoldingOnlyPartOfAHeaderTagIsStillReportedAsTruncation()
     {
         // A short read may end a member at the next member's header tag - but only at the FULL
-        // tag. The first observation leaves "*******" at buffer offsets 13..19; the short tail is
-        // the tag's first 13 bytes. Comparing the stale buffer bytes past the end of the read
-        // would complete the tag and swallow the truncation.
+        // tag. 30-byte observations: five rows, the fifth leaving "*******" at buffer offsets
+        // 23..29; the short tail is 10 blanks and the tag's first 13 bytes, the tag starting the
+        // third record (offset 160 = index 10 of the read at 150). Comparing the stale buffer
+        // bytes past the end of the read would complete the tag and swallow the truncation.
         DatasetXpt ds = mockDataset(30);
-        byte[] first = concat(fill(13, 'x'), fill(7, '*'), fill(10, 'x'));
-        byte[] data = concat(first, XptConstants.HEADER_TAG.substring(0, 13).getBytes(ISO_8859_1));
+        byte[] fifth = concat(fill(23, 'x'), fill(7, '*'));
+        byte[] data = concat(fill(120, 'x'), fifth, fill(10, ' '),
+                XptConstants.HEADER_TAG.substring(0, 13).getBytes(ISO_8859_1));
 
-        ObservationIteratorXpt iter = new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
-                new ByteArrayInputStream(data));
-        assertNotNull(iter.next());
-        IllegalStateException e = assertThrows(IllegalStateException.class, iter::hasNext);
+        assertTruncatedAfter(5, new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data)));
+    }
+
+
+    @Test
+    void aShortTailWhoseTagTextIsInsideARecordIsReportedAsTruncation()
+    {
+        // The stream ends 47 bytes into the second 100-byte observation, which holds 7 blanks and
+        // the full tag text at offset 107 - not a record start, so it is the cut row's value, not
+        // the next member. Ending the member there dropped the partial row silently.
+        DatasetXpt ds = mockDataset(100);
+        byte[] data = concat(fill(100, 'A'), fill(7, ' '), tag(), fill(20, 'X'));
+
+        assertTruncatedAfter(1, new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data)));
+    }
+
+
+    @Test
+    void aStreamCutInsideTheNextMembersTagIsReportedInsteadOfReadAsARow()
+    {
+        // 30-byte observations, rows A and B, 20 blanks of padding, then the next member's tag at
+        // the record boundary - cut 10 bytes in. TS-140 never ends a file there. Reading the cut
+        // tag as data returned a third row of 20 blanks + "HEADER REC".
+        DatasetXpt ds = mockDataset(30);
+        byte[] data = concat(fill(30, 'A'), fill(30, 'B'), fill(20, ' '),
+                XptConstants.HEADER_TAG.substring(0, 10).getBytes(ISO_8859_1));
+
+        assertTruncatedAfter(2, new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data)));
+    }
+
+
+    @Test
+    void aStreamCutInsideTheTagThatStartsAnEmptyMembersSectionIsReported()
+    {
+        // 1-byte observations and no rows: the data section starts with the next member's tag,
+        // cut 5 bytes in. Reading it as data returned five rows H, E, A, D, E.
+        DatasetXpt ds = mockDataset(1);
+        byte[] data = XptConstants.HEADER_TAG.substring(0, 5).getBytes(ISO_8859_1);
+
+        assertTruncatedAfter(0, new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data)));
+    }
+
+
+    @Test
+    void aStreamCutInsideTheTagAfterTrailingBlanksIsReportedInsteadOfReadAsRows()
+    {
+        // 1-byte observations, a record of blanks, then the next member's tag cut 12 bytes in.
+        // The look past the first blank frame to its record's end runs into the cut tag; taking
+        // that as "no tag" made every blank and then every tag byte a row (92 phantom rows).
+        DatasetXpt ds = mockDataset(1);
+        byte[] data = concat(fill(80, ' '),
+                XptConstants.HEADER_TAG.substring(0, 12).getBytes(ISO_8859_1));
+
+        assertTruncatedAfter(0, new ObservationIteratorXpt(ds, StandardCharsets.US_ASCII,
+                new ByteArrayInputStream(data)));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+
+    private static void assertTruncatedAfter(int aRows, ObservationIteratorXpt aIterator)
+    {
+        for (int i = 0; i < aRows; i++)
+        {
+            assertNotNull(aIterator.next());
+        }
+        IllegalStateException e = assertThrows(IllegalStateException.class, aIterator::hasNext);
         assertInstanceOf(XptFormatException.class, e.getCause());
         assertTrue(e.getCause().getMessage().contains("Truncated XPT file"),
                 e.getCause().getMessage());
     }
 
-    // ------------------------------------------------------------------ helpers
+
+    private static List<String> values(ObservationIteratorXpt aIterator)
+    {
+        List<String> values = new ArrayList<>();
+        while (aIterator.hasNext())
+        {
+            values.add(String.valueOf(aIterator.next().getValues().values().iterator().next())
+                    .strip());
+        }
+        return values;
+    }
 
 
     private static List<List<Object>> rows(DatasetXpt aDataset) throws IOException

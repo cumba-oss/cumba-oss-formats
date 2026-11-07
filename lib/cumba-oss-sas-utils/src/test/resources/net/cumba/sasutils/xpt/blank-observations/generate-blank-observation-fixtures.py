@@ -144,6 +144,15 @@ FIXTURES = {
                                              (200, 'E')],
                                     [('a1', 'b1', 'c1', 'd1', 'e1')]),
                                    ('SMALL', [(8, 'ID')], [('S1',)])],
+    # Two members. TAGTXT: 28-byte observations, 3 rows = 84 bytes padded to 160. Row 2's ID is
+    # blank and its TXT value is exactly the header tag text, so the first non-blank byte of that
+    # observation starts "HEADER RECORD*******" - at data offset 36, not on a record boundary,
+    # where no header record can start (the parser looks for members only on record boundaries).
+    # It is a character value: the reader used to end TAGTXT there, dropping rows 2 and 3. NEXT:
+    # one row, to show the next member still starts cleanly after the padding.
+    'tag_text_in_row.xpt': [('TAGTXT', [(8, 'ID'), (20, 'TXT')],
+                             [('1', 'first'), ('', 'HEADER RECORD*******'), ('3', 'third')]),
+                            ('NEXT', [(8, 'ID')], [('N1',)])],
 }
 
 here = os.path.dirname(os.path.abspath(__file__))

@@ -32,12 +32,16 @@ import org.jspecify.annotations.Nullable;
  * {@value XptConstants#HEADER_TAG} - everything that follows a WIDE member's data (the next
  * member's header records and its data) can be fewer bytes than one of its observations, so the
  * next member's tag may well arrive in a short read. Any other byte in it means the stream stops in
- * the middle of an observation, i.e. the file is truncated. XPT stores no row count, so nothing
- * downstream could ever notice the lost rows: the truncation fails loudly here rather than silently
- * dropping a partial row.</li>
+ * the middle of an observation, i.e. the file is truncated. So does a stream that ends inside the
+ * next member's tag. XPT stores no row count, so nothing downstream could ever notice the lost
+ * rows: the truncation fails loudly here rather than silently dropping a partial row or reading the
+ * cut tag as rows.</li>
  * <li><b>Header-record end.</b> The only thing that ends a member's rows is the next member's
- * {@value XptConstants#HEADER_TAG} record. The discriminator is the FULL 20-byte tag - never a
- * prefix match - completed from the stream via pushback when it straddles two frames.</li>
+ * {@value XptConstants#HEADER_TAG} record. A header record starts an 80-byte record, so the tag
+ * counts only on a record boundary of the data section - the same rule the parser applies when it
+ * looks for the next member; the same text anywhere else is a character value. The discriminator is
+ * the FULL 20-byte tag - never a prefix match - completed from the stream via pushback when it
+ * straddles two frames.</li>
  * <li><b>Blank padding.</b> ASCII blanks before that tag are record padding, not data: the XPORT v5
  * layout pads a member's data section to an 80-byte RECORD boundary rather than to an observation
  * boundary. A whole all-blank frame is padding only where padding can be: inside the member's last
@@ -139,13 +143,14 @@ public class ObservationFrameReaderXpt
             // followed by a one-row member of 720 bytes). Any other DATA in it means the stream
             // stops in the middle of an observation, i.e. the file is truncated. XPT records no
             // row count, so nothing downstream could ever notice the lost rows: the truncation
-            // has to fail here rather than silently drop a partial row.
+            // has to fail here rather than silently drop a partial row. A short read does not
+            // advance dataOffset, so the frame starts there.
             for (int i = 0; i < read; i++)
             {
                 byte b = buffer[i];
                 if (b != SENTINEL)
                 {
-                    if (b == 'H' && startsHeaderRecordAt(i, read))
+                    if (b == 'H' && startsHeaderRecordAt(dataOffset, i, read))
                     {
                         // the next member's header record, not data --> the member's rows end
                         return null;
@@ -167,7 +172,7 @@ public class ObservationFrameReaderXpt
                 // 'H' == the first byte of "HEADER RECORD*******": this member's observation
                 // section has ended and the next library record starts inside this read.
                 // Everything before i is record padding.
-                if (b == 'H' && startsHeaderRecordAt(i, buffer.length))
+                if (b == 'H' && startsHeaderRecordAt(frameStart, i, buffer.length))
                 {
                     // a header record, not data --> the member's rows end here
                     return null;
@@ -197,7 +202,8 @@ public class ObservationFrameReaderXpt
      * before any padding could begin;</li>
      * <li>only blanks follow it up to that record's end; and</li>
      * <li>that record is the member's last: the stream ends there, or the next member's full
-     * {@value XptConstants#HEADER_TAG} begins there.</li>
+     * {@value XptConstants#HEADER_TAG} begins there. A stream that ends inside that tag is a
+     * truncated file and is reported as one.</li>
      * </ol>
      *
      * <p>
@@ -233,6 +239,8 @@ public class ObservationFrameReaderXpt
      * @param aFrameStart
      *            the offset of the frame in the member's data section.
      * @return {@code true} when the frame ends the member's rows.
+     * @throws XptFormatException
+     *             if the stream ends inside the next member's header tag.
      * @throws IOException
      *             if reading ahead fails.
      */
@@ -260,10 +268,22 @@ public class ObservationFrameReaderXpt
                     return false;
                 }
             }
-            // The stream ends at (or, blank-padded short, before) the record's end, or the next
-            // member's header record starts exactly there.
-            return read <= toRecordEnd || (read == wanted && Arrays.equals(lookahead, toRecordEnd,
-                    wanted, headerBytes, 0, HEADER_TAG_LENGTH));
+            if (read <= toRecordEnd)
+            {
+                // The stream ends at (or, blank-padded short, before) the record's end.
+                return true;
+            }
+            int tagBytes = read - toRecordEnd;
+            boolean tagPrefix = Arrays.equals(lookahead, toRecordEnd, read, headerBytes, 0,
+                    tagBytes);
+            if (tagPrefix && read < wanted)
+            {
+                // The next member's tag starts on the record boundary and the stream ends inside
+                // it: TS-140 never ends a file there, so the file is truncated.
+                throw truncatedInsideHeaderTag(tagBytes);
+            }
+            // The next member's header record starts exactly at the record's end.
+            return tagPrefix;
         }
         finally
         {
@@ -285,6 +305,14 @@ public class ObservationFrameReaderXpt
     }
 
 
+    private static XptFormatException truncatedInsideHeaderTag(int aTagBytes)
+    {
+        return new XptFormatException(
+                "Truncated XPT file: the stream ends %d byte(s) into the next member's %d-byte header tag."
+                        .formatted(aTagBytes, HEADER_TAG_LENGTH));
+    }
+
+
     /**
      * Whether the bytes at {@code aIndex} in {@link #buffer}, of which the first {@code aLength}
      * are valid, begin the {@value XptConstants#HEADER_TAG} record that terminates a member's
@@ -300,6 +328,14 @@ public class ObservationFrameReaderXpt
      * </p>
      *
      * <p>
+     * A header record starts an 80-byte record, and the data section starts on a record boundary,
+     * so only a tag at {@code (aFrameStart + aIndex) % 80 == 0} counts - as for the parser, which
+     * looks for the next member only on record boundaries. The same 20 bytes anywhere else are a
+     * character value: a row whose first non-blank text is {@code "HEADER RECORD*******"} must not
+     * end the member and silently drop it and every row after it.
+     * </p>
+     *
+     * <p>
      * When the tag is split, the missing bytes are read from the stream and pushed back unless they
      * complete it - so this stays an exact 20-byte match and never a prefix match. A prefix match
      * would be unsafe in the other direction: a character value of {@code "H"} in an observation's
@@ -308,22 +344,32 @@ public class ObservationFrameReaderXpt
      *
      * <p>
      * A short read at end of stream holds only {@code aLength} valid bytes; the bytes past them are
-     * stale and never compared. A tag cut off by the end of the stream reads nothing more from the
-     * stream, so it is not a tag - the caller reports the truncation.
+     * stale and never compared. A record-aligned tag that the end of the stream cuts off - every
+     * byte up to the end matches the tag - is reported as a truncated file here, whichever read
+     * found it: TS-140 ends a file on a record boundary, never fewer than 20 bytes past one.
      * </p>
      *
+     * @param aFrameStart
+     *            the offset in the member's data section of the frame {@link #buffer} holds.
      * @param aIndex
      *            the index in {@link #buffer} of the candidate first tag byte.
      * @param aLength
      *            the number of valid bytes in {@link #buffer}: its length after a full read, the
      *            byte count of a short one.
-     * @return {@code true} when the full tag is present (in the buffer, or completed from the
-     *         stream); {@code false} for observation data.
+     * @return {@code true} when the full tag is present on a record boundary (in the buffer, or
+     *         completed from the stream); {@code false} for observation data.
+     * @throws XptFormatException
+     *             if the stream ends inside a record-aligned tag.
      * @throws IOException
      *             if completing the tag from the stream fails.
      */
-    private boolean startsHeaderRecordAt(int aIndex, int aLength) throws IOException
+    private boolean startsHeaderRecordAt(long aFrameStart, int aIndex, int aLength)
+        throws IOException
     {
+        if ((aFrameStart + aIndex) % RECORD_LENGTH != 0)
+        {
+            return false;
+        }
         int inBuffer = aLength - aIndex;
         int compare = Math.min(inBuffer, HEADER_TAG_LENGTH);
         if (!Arrays.equals(buffer, aIndex, aIndex + compare, headerBytes, 0, compare))
@@ -336,8 +382,13 @@ public class ObservationFrameReaderXpt
         }
         byte[] rest = new byte[HEADER_TAG_LENGTH - inBuffer];
         int read = IOUtils.read(input, rest);
-        if (read == rest.length
-                && Arrays.equals(rest, 0, read, headerBytes, inBuffer, HEADER_TAG_LENGTH))
+        boolean tagPrefix = Arrays.equals(rest, 0, read, headerBytes, inBuffer, inBuffer + read);
+        if (tagPrefix && read < rest.length)
+        {
+            // IOUtils.read only comes back short at end of stream: the stream ends inside the tag.
+            throw truncatedInsideHeaderTag(inBuffer + read);
+        }
+        if (tagPrefix)
         {
             // A real header record: the framing stops here, so these bytes are not needed again.
             // Pushing them back anyway keeps the stream position honest for any caller that reads

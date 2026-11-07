@@ -220,6 +220,27 @@ class ObservationFrameReaderXptBlankObservationTest
         assertEquals(List.of(List.of("S1")), rows(library.getDatasets().get(1)));
     }
 
+
+    /**
+     * Member TAGTXT (28-byte observations, 3 rows) whose second row has a blank ID and the TXT
+     * value {@code "HEADER RECORD*******"}: the first non-blank byte of that observation starts the
+     * header tag's text, at data offset 36. A header record starts an 80-byte record, so this is a
+     * value, not member NEXT - the reader used to end TAGTXT there and drop rows 2 and 3 silently.
+     * {@code foreign::read.xport}: 3 + 1; ReadStat does not stop at the member boundary (29 rows),
+     * its first three rows being TAGTXT's.
+     */
+    @Test
+    void theHeaderTagTextAsAValueInsideARecordIsARow() throws IOException
+    {
+        LibraryXpt library = new ParserXpt().parseLibrary(fixture("tag_text_in_row.xpt"));
+        assertEquals(List.of("TAGTXT", "NEXT"),
+                library.getDatasets().stream().map(DatasetXpt::getName).toList());
+
+        assertEquals(List.of(List.of("1", "first"), List.of("", "HEADER RECORD*******"),
+                List.of("3", "third")), rows(library.getDatasets().get(0)));
+        assertEquals(List.of(List.of("N1")), rows(library.getDatasets().get(1)));
+    }
+
     // ------------------------------------------------------------------ helpers
 
 
