@@ -1,6 +1,5 @@
 package net.cumba.cdisc.dsj;
 
-import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.BufferedInputStream;
@@ -344,7 +343,7 @@ public class DataSetJsonTableParallelParser extends DataSetJsonTableParser
         long fileSize = ch.size();
         try (InputStream raw = new ChannelSliceInputStream(ch, 0L, fileSize);
                 BufferedInputStream bin = new BufferedInputStream(raw, 64 * 1024);
-                JsonParser p = new JsonFactory().createParser(bin))
+                JsonParser p = newJsonFactory().createParser(bin))
         {
             return locateMetadata(p);
         }
@@ -514,7 +513,7 @@ public class DataSetJsonTableParallelParser extends DataSetJsonTableParser
         }
         try (InputStream raw = new ChannelSliceInputStream(ch, start, end);
                 BufferedInputStream bin = new BufferedInputStream(raw, chunkBufferSize);
-                JsonParser p = new JsonFactory().createParser(bin))
+                JsonParser p = newJsonFactory().createParser(bin))
         {
             return parseChunkFromParser(p, chunkIdx, table);
         }

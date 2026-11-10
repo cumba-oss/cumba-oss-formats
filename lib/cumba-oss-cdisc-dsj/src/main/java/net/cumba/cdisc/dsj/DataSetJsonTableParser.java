@@ -3,6 +3,7 @@ package net.cumba.cdisc.dsj;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.json.JsonReadFeature;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -300,7 +301,7 @@ public class DataSetJsonTableParser
      */
     public void parseDataSet(@NonNull InputStream aStream) throws IOException
     {
-        JsonFactory factory = new JsonFactory();
+        JsonFactory factory = newJsonFactory();
 
         BufferedInputStream bin = new BufferedInputStream(aStream);
 
@@ -700,6 +701,21 @@ public class DataSetJsonTableParser
         return aParser.getNumberType() == JsonParser.NumberType.BIG_INTEGER
                 ? aParser.getBigIntegerValue()
                 : aParser.getLongValue();
+    }
+
+
+    /**
+     * The factory every Dataset-JSON parse reads through. It accepts the bare tokens {@code NaN},
+     * {@code Infinity} and {@code -Infinity}: they are not JSON, and a strict factory failed the
+     * whole load on one such cell. Read leniently, they arrive as a {@code double} that is not
+     * finite, and a reader stores that cell as an error (owner ruling CX-D48 O6, 2026-11-10: JSON
+     * has no NaN value; the 2026-09-25 precedent: a bad cell is never a failed load).
+     *
+     * @return a new factory.
+     */
+    static JsonFactory newJsonFactory()
+    {
+        return JsonFactory.builder().enable(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS).build();
     }
 
 
