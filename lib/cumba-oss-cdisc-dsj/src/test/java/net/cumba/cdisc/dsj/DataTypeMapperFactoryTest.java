@@ -412,11 +412,19 @@ class DataTypeMapperFactoryTest
 
 
     @Test
-    void testDateMapperInverseDoubleRounding()
+    void testDateMapperInverseDoubleFloorsLikeTheBrowser()
     {
+        // PN-C8: a fractional SAS date is the day of its floor (the time part is dropped, never
+        // rounded up into the next day) — the browser's SAS date formats floor the same way
+        // (SasTemporalFormatters.dateValue), so the exported date is the date the user saw.
         IDataTypeMapper m = factory.getMapper(ColumnDataType.DATE, ColumnTargetDataType.INTEGER);
         assertEquals("1960-01-02", m.mapValueFromTargetType(1.0d));
-        assertEquals("1960-01-02", m.mapValueFromTargetType(0.6d));
+        assertEquals("1960-01-01", m.mapValueFromTargetType(0.6d));
+        // Excel serial 45000.75 = 2023-03-15 18:00 = SAS day 23084.75
+        assertEquals("2023-03-15", m.mapValueFromTargetType(23084.75d));
+        // a negative fraction floors AWAY from zero: -0.5 is noon of 1959-12-31, not 1960-01-01
+        assertEquals("1959-12-31", m.mapValueFromTargetType(-0.5d));
+        assertEquals("1959-12-31", m.mapValueFromTargetType(-1.0d));
     }
 
 
@@ -528,6 +536,17 @@ class DataTypeMapperFactoryTest
         long days = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.of(1970, 1, 1),
                 java.time.LocalDate.of(2014, 1, 2));
         assertEquals("2014-01-02", m.mapValueFromTargetType(days));
+    }
+
+
+    @Test
+    void testUnixDateMapperInverseFloorsAFraction()
+    {
+        // PN-C8, the Unix-epoch twin of the SAS-epoch DateMapper: floor, never round
+        IDataTypeMapper m = factory.getUnixEpochMapper(ColumnDataType.DATE);
+        assertEquals("1970-01-01", m.mapValueFromTargetType(0.6d));
+        assertEquals("1969-12-31", m.mapValueFromTargetType(-0.5d));
+        assertEquals("1970-01-02", m.mapValueFromTargetType(1.0d));
     }
 
 

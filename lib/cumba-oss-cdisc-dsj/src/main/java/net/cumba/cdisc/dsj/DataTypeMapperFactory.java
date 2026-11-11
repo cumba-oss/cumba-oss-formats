@@ -330,7 +330,9 @@ public class DataTypeMapperFactory
             }
             try
             {
-                long sasDays = Math.round(dn);
+                // PN-C8: the day is the FLOOR of the value, as the browser's SAS date formats
+                // render it (a time fraction never rounds into the next day; -0.5 is 1959-12-31)
+                long sasDays = (long) Math.floor(dn);
                 LocalDate date = SasCalendar.toLocalDate(sasDays);
                 return date.format(DateTimeFormatter.ISO_LOCAL_DATE);
             }
@@ -452,7 +454,8 @@ public class DataTypeMapperFactory
             }
             try
             {
-                long unixDays = Math.round(dn);
+                // PN-C8: floor, like the SAS-epoch DateMapper above
+                long unixDays = (long) Math.floor(dn);
                 return LocalDate.ofEpochDay(unixDays).format(DateTimeFormatter.ISO_LOCAL_DATE);
             }
             catch (Exception _)
