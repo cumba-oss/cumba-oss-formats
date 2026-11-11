@@ -8,11 +8,13 @@ import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.System.Logger.Level;
 import java.math.BigInteger;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -69,6 +71,21 @@ import org.jspecify.annotations.Nullable;
 @CustomLog
 public class DataSetJsonTableParser
 {
+
+    /**
+     * How long {@link #parseDataSet(URL)} waits for a connection to be established on the
+     * {@code URLConnection} route ({@code http(s):}, and an archive behind it): 15 s, as
+     * {@code URIHelper.CONNECT_TIMEOUT_MILLIS} in {@code cumba-help}.
+     */
+    public static final int CONNECT_TIMEOUT_MILLIS = 15_000;
+
+    /**
+     * How long {@link #parseDataSet(URL)} waits for the next bytes on the {@code URLConnection}
+     * route — the response headers, then each read of the body: 60 s, as
+     * {@code URIHelper.READ_TIMEOUT_MILLIS} in {@code cumba-help}. A server that accepts and then
+     * stays silent fails the open or the read instead of blocking its thread forever.
+     */
+    public static final int READ_TIMEOUT_MILLIS = 60_000;
 
     /**
      * Callback handler for table metadata. This includes all table, as well as variable, related
@@ -166,7 +183,11 @@ public class DataSetJsonTableParser
      * {@code file://localhost/<path without a drive letter>} (e.g.
      * {@code file://localhost/Users/me/dm.json}) resolves as the UNC path
      * {@code \\localhost\Users\me\dm.json}, where before it opened {@code \Users\me\dm.json} on the
-     * current drive; neither {@code File.toURI} nor {@code Path.toUri} produces that form.
+     * current drive; neither {@code File.toURI} nor {@code Path.toUri} produces that form. The
+     * {@code URLConnection} route never waits without bound: connecting is limited by
+     * {@link #CONNECT_TIMEOUT_MILLIS}, the response headers and every later read of an
+     * {@code http(s):} body by {@link #READ_TIMEOUT_MILLIS}; a timeout is a
+     * {@link SocketTimeoutException} whose message names the URL (without its user info).
      *
      * @param aURL
      *            the URL to open.
@@ -178,6 +199,18 @@ public class DataSetJsonTableParser
      *             if the URL cannot be opened.
      */
     static InputStream openStream(URL aURL, Function<URI, Path> aResolver) throws IOException
+    {
+        return openStream(aURL, aResolver, CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS);
+    }
+
+
+    /**
+     * Visible for tests: {@link #openStream(URL, Function)} with the {@code URLConnection} route's
+     * timeouts injected, so a test of a silent server need not wait the production timeouts out.
+     */
+    static InputStream openStream(URL aURL, Function<URI, Path> aResolver,
+            int aConnectTimeoutMillis, int aReadTimeoutMillis)
+        throws IOException
     {
         Path hostPath = hostPath(aURL, aResolver);
         if (hostPath != null)
@@ -194,16 +227,135 @@ public class DataSetJsonTableParser
                 throw notFound;
             }
         }
+        URLConnection connection = connection(aURL, aConnectTimeoutMillis, aReadTimeoutMillis);
+        InputStream in;
+        try
+        {
+            in = connection.getInputStream();
+        }
+        catch (SocketTimeoutException e)
+        {
+            throw timedOut(aURL, e, aConnectTimeoutMillis, aReadTimeoutMillis);
+        }
+        if (connection instanceof HttpURLConnection http)
+        {
+            return decode(new TimeoutNamingInputStream(in, aURL, aConnectTimeoutMillis,
+                    aReadTimeoutMillis), http.getContentEncoding());
+        }
+        return in;
+    }
+
+
+    /**
+     * The not yet connected {@code URLConnection} {@link #openStream(URL, Function)} reads:
+     * uncached, with both timeouts set, and over {@code http(s):} asking for gzip. Visible for
+     * tests.
+     */
+    static URLConnection connection(URL aURL, int aConnectTimeoutMillis, int aReadTimeoutMillis)
+        throws IOException
+    {
         URLConnection connection = aURL.openConnection();
         connection.setUseCaches(false);
+        connection.setConnectTimeout(aConnectTimeoutMillis);
+        connection.setReadTimeout(aReadTimeoutMillis);
         if (connection instanceof HttpURLConnection http)
         {
             http.setRequestProperty("Accept-Encoding", "gzip");
-            return decode(http.getInputStream(), http.getContentEncoding());
         }
-        return connection.getInputStream();
+        return connection;
     }
 
+
+    /**
+     * A {@link SocketTimeoutException} naming the URL (its user info dropped, so a password in it
+     * never reaches a log), with the original as its cause.
+     */
+    static SocketTimeoutException timedOut(URL aURL, SocketTimeoutException aCause,
+            int aConnectTimeoutMillis, int aReadTimeoutMillis)
+    {
+        String shown = aURL.toString();
+        if (aURL.getUserInfo() != null)
+        {
+            try
+            {
+                shown = new URI(aURL.getProtocol(), null, aURL.getHost(), aURL.getPort(),
+                        aURL.getPath(), aURL.getQuery(), aURL.getRef()).toString();
+            }
+            catch (URISyntaxException e)
+            {
+                shown = aURL.getProtocol() + "://" + aURL.getHost();
+            }
+        }
+        SocketTimeoutException named = new SocketTimeoutException(
+                shown + ": " + aCause.getMessage() + " (connect timeout " + aConnectTimeoutMillis
+                        + " ms, read timeout " + aReadTimeoutMillis + " ms)");
+        named.initCause(aCause);
+        return named;
+    }
+
+    /**
+     * An {@code http(s):} body stream whose read timeouts name the URL they were reading.
+     */
+    private static final class TimeoutNamingInputStream extends FilterInputStream
+    {
+
+        private final URL url;
+
+        private final int connectTimeoutMillis;
+
+        private final int readTimeoutMillis;
+
+        TimeoutNamingInputStream(InputStream aIn, URL aURL, int aConnectTimeoutMillis,
+                int aReadTimeoutMillis)
+        {
+            super(aIn);
+            url = aURL;
+            connectTimeoutMillis = aConnectTimeoutMillis;
+            readTimeoutMillis = aReadTimeoutMillis;
+        }
+
+
+        @Override
+        public int read() throws IOException
+        {
+            try
+            {
+                return super.read();
+            }
+            catch (SocketTimeoutException e)
+            {
+                throw timedOut(url, e, connectTimeoutMillis, readTimeoutMillis);
+            }
+        }
+
+
+        @Override
+        public int read(byte[] aBuffer, int aOffset, int aLength) throws IOException
+        {
+            try
+            {
+                return super.read(aBuffer, aOffset, aLength);
+            }
+            catch (SocketTimeoutException e)
+            {
+                throw timedOut(url, e, connectTimeoutMillis, readTimeoutMillis);
+            }
+        }
+
+
+        @Override
+        public long skip(long aCount) throws IOException
+        {
+            try
+            {
+                return super.skip(aCount);
+            }
+            catch (SocketTimeoutException e)
+            {
+                throw timedOut(url, e, connectTimeoutMillis, readTimeoutMillis);
+            }
+        }
+    }
 
     /**
      * The path of a {@code file:} URL with a host, or {@code null} when the URL takes the
