@@ -1,6 +1,6 @@
 /*---------------------------------------------------------------------------------------------
   SAS hand-over #1 (PACK K), topic fr-d14-amd
-  databrowser-meta plans/PLAN-bugfix-formats-r-and-sas7bdat-readers.md FR-D14 / phase 0.6
+  databrowser-meta plans/done/PLAN-bugfix-formats-r-and-sas7bdat-readers.md FR-D14 / phase 0.6
   (A4-7s): does SAS write an AMD (amended metadata) page AFTER the data pages when the metadata of
   an existing, uncompressed data set with rows is changed by PROC DATASETS; MODIFY?
   Synthetic data only. Run once in SAS 9.4. Writes to &outdir, each in two page sizes

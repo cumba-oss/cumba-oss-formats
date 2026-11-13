@@ -11,7 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The decision table of {@code plans/PLAN-dsj-thousand-separator.md}, executed.
+ * The decision table of {@code plans/done/PLAN-dsj-thousand-separator.md}, executed.
  *
  * <p>
  * ⚠ Every {@code MIS_ERROR} row of that table is a string {@link ThousandSeparators#strip} must

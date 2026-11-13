@@ -47,7 +47,7 @@
             headline: a floor met by a mutant that hangs has not been met by an assertion.
 
             The residual survivors are equivalent mutants: boundary flips whose off-by-one case
-            cannot occur. See plans/PLAN-clinical-path-test-strength.md, wave 0, for the
+            cannot occur. See plans/done/PLAN-clinical-path-test-strength.md, wave 0, for the
             per-mutant argument.
 
             The floors are a ratchet: if a later change drops the module below one of them,
