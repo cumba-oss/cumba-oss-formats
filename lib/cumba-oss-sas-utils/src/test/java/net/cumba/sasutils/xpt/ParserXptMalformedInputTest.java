@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Stream;
 import net.cumba.sasutils.Observation;
 import net.cumba.sasutils.VariableType;
@@ -168,6 +169,64 @@ class ParserXptMalformedInputTest
 
         IOException e = refused(bytes);
         assertTrue(e.getMessage().contains("library header"), e.getMessage());
+    }
+
+
+    /**
+     * Every message in the chain is plain text: printable ASCII only, so no byte of the file - no
+     * control character, no U+FFFD of an undecodable byte - reaches a message or a logged stack.
+     */
+    private static void assertPlainChain(Throwable aRefusal)
+    {
+        for (Throwable t = aRefusal; t != null; t = t.getCause())
+        {
+            String message = String.valueOf(t.getMessage());
+            for (int i = 0; i < message.length(); i++)
+            {
+                char c = message.charAt(i);
+                assertTrue(c >= 0x20 && c < 0x7F, "char U+%04X at %d of %s: %s".formatted((int) c,
+                        i, t.getClass().getSimpleName(), message));
+            }
+        }
+    }
+
+
+    /**
+     * UT-C7-2 (PLAN-databrowser-ui-test-campaign): a file of random bytes - the shape of any file
+     * that is no transport file - is refused with a plain message. The struct reader's mismatch
+     * text carried the bytes it found, decoded as text, into the message and its cause.
+     */
+    @Test
+    void aFileOfRandomBytesIsRefusedWithAPlainMessage() throws IOException
+    {
+        byte[] bytes = new byte[3 * 1024];
+        new Random(20_261_115L).nextBytes(bytes);
+
+        XptFormatException e = refused(bytes);
+
+        assertEquals("Not a SAS transport (XPT) file: the library header record is missing",
+                e.getMessage());
+        assertPlainChain(e);
+    }
+
+
+    /** A later record damaged by binary bytes: named with its offset, the message plain. */
+    @Test
+    void aMemberHeaderDamagedByBinaryBytesIsRefusedWithAPlainMessage() throws IOException
+    {
+        byte[] bytes = fixture("threemembers_unpadded.xpt");
+        int member = memberHeader(bytes, 0);
+        byte[] binary =
+        {
+                0x00, (byte) 0xFF, 0x1B, 0x07, (byte) 0xC3, 0x28, 0x0A, 0x0D
+        };
+        System.arraycopy(binary, 0, bytes, member, binary.length);
+
+        XptFormatException e = refused(bytes);
+
+        assertEquals("Not a well-formed XPT file: the member header record at byte " + member
+                + " does not match the transport layout", e.getMessage());
+        assertPlainChain(e);
     }
 
 

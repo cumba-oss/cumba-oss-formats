@@ -16,8 +16,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.cumba.sasutils.Parser;
 import net.cumba.sasutils.SasConstants;
 import net.cumba.sasutils.StrictText;
@@ -57,6 +60,19 @@ public class ParserXpt implements Parser
 {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ParserXpt.class);
+
+    /**
+     * How many bytes from the start of a header or NAMESTR record a layout mismatch logs, in hex,
+     * at DEBUG: the five 80-byte records of a member header, the longest struct read here (the
+     * library header is three, a NAMESTR record 140 bytes).
+     */
+    private static final int MISMATCH_DUMP = 400;
+
+    /** The mark set before each struct read, so a mismatch can go back to log the record. */
+    private static final int MISMATCH_MARK = 1024;
+
+    /** The token number the struct reader puts at the start of its mismatch message. */
+    private static final Pattern MISMATCH_TOKEN = Pattern.compile("^Token \\d+");
 
     public static final String STANDARD_EXTENSION = "xpt";
 
@@ -265,22 +281,64 @@ public class ParserXpt implements Parser
      * Unpacks one header or NAMESTR record. The struct reader checks the constant parts of the
      * layout and reports a mismatch unchecked; that is malformed input, so it becomes an
      * {@link XptFormatException}.
+     * <p>
+     * UT-C7-2 (PLAN-databrowser-ui-test-campaign): the message is plain text. The struct reader's
+     * own message holds the bytes it found, decoded as text (control characters and U+FFFD in a
+     * file that is no transport file at all), and that text reached the user's error message and,
+     * through the cause, every logged stack. Now a first record that does not match says the file
+     * is no transport file; a later one names the record and its byte offset. The record's bytes
+     * are logged in hex at DEBUG only, and the cause keeps the struct reader's stack and token
+     * number without its text.
      */
     private static <T> T unpack(Struct<T> aStruct, XptInputStream aInput, String aWhat)
         throws IOException
     {
+        long start = aInput.getPosition();
+        aInput.mark(MISMATCH_MARK);
         try
         {
             return aStruct.unpackEntity(aInput);
         }
         catch (ConstantMismatchException e)
         {
-            throw new XptFormatException("Not a well-formed XPT file: the " + aWhat
-                    + " record does not match the transport layout at byte " + aInput.getPosition()
-                    + " (" + e.getMessage() + ")", e);
+            if (LOGGER.isDebugEnabled())
+            {
+                aInput.reset();
+                LOGGER.debug("XPT {} record at byte {} does not match the layout; its bytes: {}",
+                        aWhat, start, HexFormat.of().formatHex(aInput.readNBytes(MISMATCH_DUMP)));
+            }
+            String message = start == 0
+                    ? "Not a SAS transport (XPT) file: the " + aWhat + " record is missing"
+                    : "Not a well-formed XPT file: the " + aWhat + " record at byte " + start
+                            + " does not match the transport layout";
+            throw new XptFormatException(message, LayoutMismatchException.of(e));
         }
     }
 
+    /**
+     * The struct reader's {@link ConstantMismatchException} without the found bytes: its token
+     * number and its stack (UT-C7-2, see {@link #unpack}).
+     */
+    static final class LayoutMismatchException extends RuntimeException
+    {
+
+        private static final long serialVersionUID = 1L;
+
+        private LayoutMismatchException(String aMessage)
+        {
+            super(aMessage);
+        }
+
+
+        static LayoutMismatchException of(ConstantMismatchException aMismatch)
+        {
+            Matcher token = MISMATCH_TOKEN.matcher(String.valueOf(aMismatch.getMessage()));
+            LayoutMismatchException plain = new LayoutMismatchException(
+                    (token.find() ? token.group() : "A token") + " does not hold its constant");
+            plain.setStackTrace(aMismatch.getStackTrace());
+            return plain;
+        }
+    }
 
     private static boolean declares140ByteNamestrs(DatasetHeaderXpt aHeader, String aMember)
         throws XptFormatException
