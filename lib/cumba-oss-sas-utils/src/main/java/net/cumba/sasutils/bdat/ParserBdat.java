@@ -33,8 +33,6 @@ import net.cumba.sasutils.bdat.x64.Header364;
 import net.cumba.sasutils.bdat.x64.PageHeader64;
 import net.cumba.sasutils.bdat.x64.RowSizeSubHeader64;
 import org.apache.commons.io.IOUtils;
-import org.apache.commons.io.input.RandomAccessFileInputStream;
-import org.apache.commons.lang3.NotImplementedException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -1060,25 +1058,6 @@ public class ParserBdat implements Parser
         // The slice coordinates only: decoding the format or label here would apply the declared
         // charset before the caller can override it (DatasetBdat.setTextCharset).
         LOGGER.debug("FormatAndLabelSubHeader: {}", fal);
-
-    }
-
-
-    protected static void processDataSubHeader(DatasetBdat dataset, Page page,
-            SubHeaderPointer pointer, RandomAccessFileInputStream stream)
-        throws IOException
-    {
-
-        LOGGER.debug("processDataSubHeader");
-
-        if (dataset.getCompressed())
-        {
-            // TODO
-            throw new NotImplementedException();
-        }
-
-        // skip 24 bytes
-        IOUtils.skipFully(stream, 24);
 
     }
 
