@@ -134,8 +134,19 @@ class DataSetJsonTableParserTimeoutTest
 
         try (InputStream in = open(url))
         {
-            byte[] first = in.readNBytes(4);
-            assertEquals("{\"da", new String(first, StandardCharsets.US_ASCII));
+            // the body bytes that did arrive pass through every read form, each answering what it
+            // read: a bulk read answering 0 would spin a caller's read loop until the test's limit
+            byte[] head = new byte[2];
+            int got = 0;
+            while (got < head.length)
+            {
+                int n = in.read(head, got, head.length - got);
+                assertTrue(n > 0, "a bulk read of an arrived byte answered " + n);
+                got += n;
+            }
+            assertEquals("{\"", new String(head, StandardCharsets.US_ASCII));
+            assertEquals(1, in.skip(1), "the skipped 'd'");
+            assertEquals('a', in.read());
 
             SocketTimeoutException e = assertThrows(SocketTimeoutException.class, in::read);
 

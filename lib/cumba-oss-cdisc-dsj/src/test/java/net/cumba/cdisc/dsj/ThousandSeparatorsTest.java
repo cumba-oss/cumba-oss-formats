@@ -70,6 +70,9 @@ class ThousandSeparatorsTest
             "123,456     | 123456", "1,234       | 1234",
             // many groups, not a wide leading group
             "9,999,999,999 | 9999999999",
+            // a zero is a digit inside a group: '0' and '9' are the two ends of isAsciiDigit's
+            // range, and before these rows no valid case held a 0 at all
+            "1,000       | 1000", "20,005,090  | 20005090",
             // ⭐ ruled 2026-09-21: an exponent may accompany grouping
             "1,234e5     | 1234e5", "1,234E-5    | 1234E-5",
             // ⭐ ruled 2026-09-21: both signs

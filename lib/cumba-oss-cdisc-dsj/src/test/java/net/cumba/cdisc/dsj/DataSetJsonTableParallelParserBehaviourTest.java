@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -123,6 +124,7 @@ class DataSetJsonTableParallelParserBehaviourTest
 
         IOException ex = assertThrows(IOException.class, () -> p.parseDataSet(f));
         assertEquals("User aborted!", ex.getMessage());
+        assertJoinSiteSuppressed(ex);
     }
 
 
@@ -143,6 +145,7 @@ class DataSetJsonTableParallelParserBehaviourTest
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> p.parseDataSet(f));
         assertEquals("handler blew up", ex.getMessage());
+        assertJoinSiteSuppressed(ex);
     }
 
 
@@ -162,6 +165,19 @@ class DataSetJsonTableParallelParserBehaviourTest
 
         IOException ex = assertThrows(IOException.class, () -> p.parseDataSet(f));
         assertInstanceOf(AssertionError.class, ex.getCause());
+        assertJoinSiteSuppressed(ex);
+    }
+
+
+    /**
+     * The worker's own exception reaches the caller, and the trace of the join site that rethrew it
+     * rides along as its one suppressed exception: without it a failure in a pool thread shows no
+     * frame of the caller's parseDataSet at all.
+     */
+    private static void assertJoinSiteSuppressed(Throwable aThrown)
+    {
+        assertEquals(1, aThrown.getSuppressed().length, "the join site's trace");
+        assertInstanceOf(CompletionException.class, aThrown.getSuppressed()[0]);
     }
 
 

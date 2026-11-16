@@ -18,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.concurrent.ThreadFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -377,32 +376,6 @@ class DataSetJsonTableParallelParserInternalsTest
         {
             assertEquals(100L, p.scanForwardToNewline(ch, 40L, 100L, probe));
         }
-    }
-
-    // ------------------------------------------------------------------
-    // threadFactory
-    // ------------------------------------------------------------------
-
-
-    @Test
-    void testThreadFactoryProducesNamedDaemonThreads()
-    {
-        // Daemon matters: a worker left non-daemon keeps the JVM alive after the caller is done.
-        ThreadFactory tf = DataSetJsonTableParallelParser.threadFactory("dsj-test");
-        Thread t1 = tf.newThread(() ->
-        {
-            // no work
-        });
-        Thread t2 = tf.newThread(() ->
-        {
-            // no work
-        });
-        assertNotNull(t1);
-        assertNotNull(t2);
-        assertTrue(t1.isDaemon(), "worker threads must be daemons");
-        assertTrue(t2.isDaemon(), "worker threads must be daemons");
-        assertEquals("dsj-test-1", t1.getName());
-        assertEquals("dsj-test-2", t2.getName());
     }
 
     // ------------------------------------------------------------------

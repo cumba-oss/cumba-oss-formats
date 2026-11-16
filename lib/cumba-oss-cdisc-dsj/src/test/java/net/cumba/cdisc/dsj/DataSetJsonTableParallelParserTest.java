@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPOutputStream;
@@ -390,5 +391,30 @@ class DataSetJsonTableParallelParserTest
 
         parser.parseDataSet(p);
         assertEquals(20, total.get());
+    }
+
+
+    @Test
+    void testThreadFactoryProducesNamedDaemonThreads()
+    {
+        // Daemon matters: a worker left non-daemon keeps the JVM alive after the caller is done.
+        // Kept in this class on purpose: Pitest runs the tests of the class named after the mutated
+        // one first, and a factory answering null makes every parse here wait forever on a pool
+        // without workers -- this fast check must be the one that meets that mutant.
+        ThreadFactory tf = DataSetJsonTableParallelParser.threadFactory("dsj-test");
+        Thread t1 = tf.newThread(() ->
+        {
+            // no work
+        });
+        Thread t2 = tf.newThread(() ->
+        {
+            // no work
+        });
+        assertNotNull(t1);
+        assertNotNull(t2);
+        assertTrue(t1.isDaemon(), "worker threads must be daemons");
+        assertTrue(t2.isDaemon(), "worker threads must be daemons");
+        assertEquals("dsj-test-1", t1.getName());
+        assertEquals("dsj-test-2", t2.getName());
     }
 }
