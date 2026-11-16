@@ -169,4 +169,35 @@ class XptInputStreamTest
         assertEquals(0L, pos);
         xis.close();
     }
+
+
+    /**
+     * At the end of a stream whose skip answers 0, a forced jump reads, finds the end and stops; a
+     * loop that took the 0 for progress would ask for ever, so the stream fails the test past a
+     * budget instead of hanging it.
+     */
+    @Test
+    void nextPageAtTheEndOfAStreamThatNeverSkipsStops() throws IOException
+    {
+        int[] skips = new int[1];
+        InputStream refusing = new FilterInputStream(new ByteArrayInputStream(new byte[80]))
+        {
+
+            @Override
+            public long skip(long aN)
+            {
+                if (++skips[0] > 10_000)
+                {
+                    throw new IllegalStateException("skip asked " + skips[0] + " times");
+                }
+                return 0;
+            }
+        };
+        try (XptInputStream xis = new XptInputStream(refusing, 80))
+        {
+            assertEquals(80, xis.read(new byte[80]));
+            assertFalse(xis.nextPage(true), "nothing is left to skip");
+            assertEquals(80, xis.getPosition());
+        }
+    }
 }

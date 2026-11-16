@@ -26,9 +26,17 @@ class XptInputStreamBoundaryTest
 
     private static final int PAGE = XptInputStream.DEFAULT_PAGE_SIZE;
 
-    /** A stream whose {@code skip} always refuses, forcing the read-one-byte fallback. */
+    /**
+     * A stream whose {@code skip} always refuses, forcing the read-one-byte fallback. It counts its
+     * refusals: a skip loop that treats a refusal as progress would ask for ever, so past a budget
+     * no correct loop needs the stream fails the test instead of hanging it.
+     */
     private static final class NeverSkips extends FilterInputStream
     {
+
+        private static final int SKIP_BUDGET = 10_000;
+
+        private int skips;
 
         NeverSkips(byte[] data)
         {
@@ -39,7 +47,29 @@ class XptInputStreamBoundaryTest
         @Override
         public long skip(long n)
         {
+            if (++skips > SKIP_BUDGET)
+            {
+                throw new IllegalStateException("skip asked " + skips + " times: no progress");
+            }
             return 0;
+        }
+    }
+
+
+    /** {@link NeverSkips} that also hands over at most one byte per read. */
+    private static final class NeverSkipsOneByteAtATime extends FilterInputStream
+    {
+
+        NeverSkipsOneByteAtATime(byte[] data)
+        {
+            super(new NeverSkips(data));
+        }
+
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException
+        {
+            return super.read(b, off, Math.min(len, 1));
         }
     }
 
@@ -113,6 +143,24 @@ class XptInputStreamBoundaryTest
             assertEquals(1, in.read(new byte[1]));
             assertTrue(in.nextPage(), "mid-page, so the remainder is skipped");
             assertEquals(PAGE, in.getPosition());
+        }
+    }
+
+
+    /**
+     * With nothing buffered and a stream that never skips, the remainder of the page is read byte
+     * by byte, and a 0x00 byte is data, not the end of the stream.
+     */
+    @Test
+    void nextPageReadsZeroBytesOneByOneWhenSkipRefuses() throws IOException
+    {
+        try (XptInputStream in = new XptInputStream(
+                new NeverSkipsOneByteAtATime(new byte[3 * PAGE]), PAGE))
+        {
+            assertEquals(1, in.read(new byte[1]));
+            assertTrue(in.nextPage(), "a jump was performed");
+            assertEquals(PAGE, in.getPosition());
+            assertEquals(0, in.getPagePosition());
         }
     }
 
