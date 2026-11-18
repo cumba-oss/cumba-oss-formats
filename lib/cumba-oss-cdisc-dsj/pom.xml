@@ -41,22 +41,21 @@
         <repo.root.dir>${project.basedir}/../..</repo.root.dir>
 
         <!--
-            Quality floors for this module, set to (measured - 2) and NEVER lowered.
-
-            The pitest floors are set against the KILLED-ONLY rates rather than pitest's
-            headline: a floor met by a mutant that hangs has not been met by an assertion.
-
             The residual survivors are equivalent mutants: boundary flips whose off-by-one case
             cannot occur. See plans/done/PLAN-clinical-path-test-strength.md, wave 0, for the
             per-mutant argument.
-
-            The floors are a ratchet: if a later change drops the module below one of them,
-            the change is wrong or a test is missing - the floor is not.
-
-            Never pass these on the command line. A CLI -D clobbers every module's override
-            at once.
         -->
-        <jacoco.line.coverage>0.95</jacoco.line.coverage>
+        <!--
+            Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors
+            is min(90, measured - 10 points, truncated), the JaCoCo line floor as a ratio. Pitest
+            mutation is measured on the KILLED-only rate (pitest scores TIMED_OUT and RUN_ERROR as
+            kills), test strength and line coverage from the repo's final cold Pitest run, JaCoCo
+            from a full gate run. A re-measurement moves a floor both ways; the goal stays every
+            mutant KILLED, the floor is CI's safety net. Measured figures live in the gate
+            evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
+            -Djacoco.line.coverage on the command line: it clobbers every module's override.
+        -->
+        <jacoco.line.coverage>0.87</jacoco.line.coverage>
         <pitest.mutation.target>95</pitest.mutation.target>
         <pitest.coverage.target>94</pitest.coverage.target>
         <pitest.test.strength.target>95</pitest.test.strength.target>

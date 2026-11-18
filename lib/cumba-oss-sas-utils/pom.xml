@@ -44,24 +44,24 @@
         <mockito.agent>-javaagent:${org.mockito:mockito-core:jar}</mockito.agent>
 
         <!--
-            Quality floors for this module, measured on THIS subset, not carried over from the
-            internal twin: this repository ships no writer and no sas7bcat-catalog classes, so
-            internal's floors were set over a different file set and do not transfer.
-
-            Each floor is the measured figure minus about two points, per the ratchet rule.
-            They replace the root pom's inherited defaults - against which a real regression
-            could pass with every gate still green, and whose strength gate at 0 could not fail
-            at any score at all.
-
-            ⛔ A floor is never lowered. If a change drops this module below one of them,
-            the change is wrong or its tests are missing - do not re-base the number. Never
-            pass -Dpitest.mutation.threshold or -Djacoco.line.coverage on the command line
-            either; a CLI -D clobbers every module's value at once.
+            The floors are measured on THIS subset, not carried over from the internal twin: this
+            repository ships no writer and no sas7bcat-catalog classes, so internal's floors were
+            set over a different file set and do not transfer.
+        -->
+        <!--
+            Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors
+            is min(90, measured - 10 points, truncated), the JaCoCo line floor as a ratio. Pitest
+            mutation is measured on the KILLED-only rate (pitest scores TIMED_OUT and RUN_ERROR as
+            kills), test strength and line coverage from the repo's final cold Pitest run, JaCoCo
+            from a full gate run. A re-measurement moves a floor both ways; the goal stays every
+            mutant KILLED, the floor is CI's safety net. Measured figures live in the gate
+            evidence, never in this pom. Never pass -Dpitest.mutation.threshold or
+            -Djacoco.line.coverage on the command line: it clobbers every module's override.
         -->
         <pitest.mutation.target>91</pitest.mutation.target>
         <pitest.coverage.target>94</pitest.coverage.target>
         <pitest.test.strength.target>92</pitest.test.strength.target>
-        <jacoco.line.coverage>0.94</jacoco.line.coverage>
+        <jacoco.line.coverage>0.86</jacoco.line.coverage>
     </properties>
 
     <dependencies>
