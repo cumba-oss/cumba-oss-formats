@@ -2,7 +2,7 @@
 
 Every `.sas7bdat` file in this directory is an input fixture of this module's SAS7BDAT tests. None
 is part of any shipped artifact; the attribution manifest of this module covers shipped sources
-only, which is why the notice lives beside the files instead. 22 of the 25 files are third-party
+only, which is why the notice lives beside the files instead. 23 of the 26 files are third-party
 test data, used unchanged: each is byte-identical to the upstream file or files named below. The
 other three are not from either upstream (see the last section). The SAS-written files in the
 subdirectories (`sas-oracle*/`) carry their own `README.md`.
@@ -31,6 +31,7 @@ subdirectories (`sas-oracle*/`) carry their own `README.md`.
 | `numeric2_59x630.sas7bdat` | `numeric2_59x630.sas7bdat` | — | Apache-2.0 |
 | `time_23x435.sas7bdat` | `time_23x435.sas7bdat` | — | Apache-2.0 |
 | `54-class.sas7bdat` | — | `bugs/54-class.sas7bdat` | Apache-2.0 |
+| `numeric3_deleted_8x37.sas7bdat` | — | `all_rand_normal_with_deleted2.sas7bdat` | Apache-2.0 |
 | `abcd_plain.sas7bdat` | — | — | see below |
 | `abcd_char.sas7bdat` | — | — | see below |
 | `abcd_bin.sas7bdat` | — | — | see below |
