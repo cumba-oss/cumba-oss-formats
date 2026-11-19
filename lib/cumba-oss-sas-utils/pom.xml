@@ -44,9 +44,13 @@
         <mockito.agent>-javaagent:${org.mockito:mockito-core:jar}</mockito.agent>
 
         <!--
-            The floors are measured on THIS subset, not carried over from the internal twin: this
-            repository ships no writer and no sas7bcat-catalog classes, so internal's floors were
-            set over a different file set and do not transfer.
+            Floors inherited from the internal twin (cumba-sas-utils); JaCoCo measured on this
+            subset. The pair takes the lower of the two proposals on both sides
+            (check_test_floors.py keeps them equal): the Pitest floors come from the internal
+            module's cold run - this twin's own Pitest rates are not measured for them, though its
+            CI runs Pitest against these floors - and the JaCoCo line floor from the lower of the
+            two modules' gate runs. This repository ships no writer and no sas7bcat-catalog
+            classes, so its own rates may differ from the internal module's.
         -->
         <!--
             Floors (build-gates.md, "The floor rule", owner 2026-11-17): each of the four floors

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -200,6 +201,63 @@ class TrailingAmdPageTest
                 });
         assertTrue(dataset.getCompressed());
         assertEquals(0, opened[0]);
+    }
+
+
+    @Test
+    void theSecondRead_stopsAtThePageHoldingTheTextItNeeds() throws IOException
+    {
+        // amd_labels_p8k with its last two pages swapped: the AMD page that holds the labels'
+        // text (page 105) is now page 104, and a data page follows it. The second read stops once
+        // that text is held: the page behind it is never taken from the reopened source.
+        byte[] bytes = gunzip("amd_labels_p8k");
+        int pageSize = 8192;
+        int amd = bytes.length - pageSize;
+        int before = amd - pageSize;
+        ByteBuffer le = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(0x400, le.getShort(amd + 32), "the last page is the AMD page");
+        assertEquals(0x100, le.getShort(before + 32), "a data page before it");
+        byte[] swap = new byte[pageSize];
+        System.arraycopy(bytes, amd, swap, 0, pageSize);
+        System.arraycopy(bytes, before, bytes, amd, pageSize);
+        System.arraycopy(swap, 0, bytes, before, pageSize);
+        long[] taken = new long[1];
+        BdatSourceReopener counting = () -> new FilterInputStream(new ByteArrayInputStream(bytes))
+        {
+
+            @Override
+            public int read() throws IOException
+            {
+                int b = super.read();
+                taken[0] += b < 0 ? 0 : 1;
+                return b;
+            }
+
+
+            @Override
+            public int read(byte[] aBuffer, int aOffset, int aLength) throws IOException
+            {
+                int n = super.read(aBuffer, aOffset, aLength);
+                taken[0] += Math.max(n, 0);
+                return n;
+            }
+
+
+            @Override
+            public long skip(long aCount) throws IOException
+            {
+                long n = super.skip(aCount);
+                taken[0] += n;
+                return n;
+            }
+        };
+
+        DatasetBdat dataset = new ParserBdat().parseDataset(null, null,
+                new ByteArrayInputStream(bytes), counting);
+
+        assertColumnsAsSas("amd_labels_p8k", dataset);
+        assertEquals(bytes.length - pageSize, taken[0],
+                "the reopened source is read up to the end of the page holding the text");
     }
 
 
