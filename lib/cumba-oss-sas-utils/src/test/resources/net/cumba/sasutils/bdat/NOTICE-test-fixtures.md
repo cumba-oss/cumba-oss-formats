@@ -2,9 +2,9 @@
 
 Every `.sas7bdat` file in this directory is an input fixture of this module's SAS7BDAT tests. None
 is part of any shipped artifact; the attribution manifest of this module covers shipped sources
-only, which is why the notice lives beside the files instead. 23 of the 26 files are third-party
+only, which is why the notice lives beside the files instead. 23 of the 28 files are third-party
 test data, used unchanged: each is byte-identical to the upstream file or files named below. The
-other three are not from either upstream (see the last section). The SAS-written files in the
+other five are not from either upstream (see the last two sections). The SAS-written files in the
 subdirectories (`sas-oracle*/`) carry their own `README.md`.
 
 | fixture | theshoeshiner/sas-utils file | EPAM parso 2.0.14 file | licence |
@@ -35,6 +35,8 @@ subdirectories (`sas-oracle*/`) carry their own `README.md`.
 | `abcd_plain.sas7bdat` | — | — | see below |
 | `abcd_char.sas7bdat` | — | — | see below |
 | `abcd_bin.sas7bdat` | — | — | see below |
+| `data_pages_fully_deleted_then_live.sas7bdat` | — | — | see below |
+| `data_pages_deleted_from_first_row.sas7bdat` | — | — | see below |
 
 - theshoeshiner/sas-utils: https://github.com/theshoeshiner/sas-utils, files under
   `src/test/resources/org/thshsh/sas/bdat/` (git blob ids compared against its commit
@@ -64,3 +66,29 @@ headers say SAS 9.4 (release `9.0401M8`, Linux x86_64) wrote them on 2026-09-08,
 this stack's test data, together with byte-identical copies in `cumba-parso`. They were
 made for this project's decompression tests; who ran SAS is not recorded, and no third-party
 licence applies as far as the record shows.
+
+## The two `data_pages_*` files
+
+`data_pages_fully_deleted_then_live` and `data_pages_deleted_from_first_row` were written by **SAS 9.4**
+(release `9.04.01M9`, Linux x86_64, encoding UTF-8, little-endian) by the project owner on **2026-11-23**,
+for `ObservationIteratorBdatDeletedTest`. The data is synthetic and our own; no third-party licence
+applies. A SAS DATA step wrote 1000 rows (`id` = 1..1000, `val = id * 1.5`, `txt = cats('row ',
+put(id, z4.), ' ', repeat('abcdefghij', 6))`) uncompressed with `BUFSIZE=8192`: 14 pages, 78 rows per
+data page. Rows were then deleted in place, never rewritten:
+
+| fixture | SAS member name in its header | deleted | how | fully deleted pages |
+|---|---|---|---|---|
+| `data_pages_fully_deleted_then_live` | `DATA_PAGES_FDTL` | ids 201–500 | `PROC SQL DELETE` | 3, 4, 5; live rows on 6–13 |
+| `data_pages_deleted_from_first_row` | `DATA_PAGES_DFFR` | ids 1–300 | DATA step `MODIFY` + `REMOVE` | 0 (the mix page), 1, 2, 3; live rows on 4–13 |
+
+SAS's own read-back is the oracle: `<fixture>-ids.csv` is the `id` sequence SAS read from each file
+(700 rows, every `row_ok` 1 = SAS found `val` and `txt` as written), copied unchanged (UTF-8 with a
+BOM). SAS's `dictionary.tables` reported nobs 1000, delobs 300, nlobs 700, npage 14 for both. The page
+numbers come from an independent parse of the page headers. The files' headers record the SAS release
+and the operating system's kernel release, as every SAS7BDAT header does; they hold no host name,
+account or path.
+
+| file | md5 |
+|---|---|
+| `data_pages_fully_deleted_then_live.sas7bdat` | `bda15d482825583f290db9158800ff58` |
+| `data_pages_deleted_from_first_row.sas7bdat` | `de80a0c72404a8d98596d5cb55e3666c` |
