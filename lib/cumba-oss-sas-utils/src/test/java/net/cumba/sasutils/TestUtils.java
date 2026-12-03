@@ -6,7 +6,9 @@ import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -300,4 +302,34 @@ public abstract class TestUtils
         assertLibrarySingleDataset(library, test.file, test.rows, test.columns, csv);
     }
 
+
+    /**
+     * Picks the one fixture of a name out of a prefix match: {@code <name>_<columns>x<rows>.<ext>}
+     * or {@code <name>.<ext>}, so {@code numeric3} is never {@code numeric3_deleted_8x37} and
+     * {@code doubles} never {@code doubles2_20x50}, whatever order the directory was listed in.
+     *
+     * @param aCandidates
+     *            the files whose name starts with {@code aName}
+     * @param aName
+     *            the fixture's name, without its shape and extension
+     * @param aExtension
+     *            the extension, without the dot
+     * @return the fixture
+     * @throws IllegalArgumentException
+     *             when no file or more than one has that name
+     */
+    public static File exactFixture(Collection<File> aCandidates, String aName, String aExtension)
+    {
+        Pattern exact = Pattern
+                .compile(Pattern.quote(aName) + "(_\\d+x\\d+)?\\." + Pattern.quote(aExtension));
+        List<File> named = aCandidates.stream().filter(f -> exact.matcher(f.getName()).matches())
+                .toList();
+        if (named.size() != 1)
+        {
+            throw new IllegalArgumentException("expected exactly one fixture named " + aName + " ("
+                    + aName + "_<columns>x<rows>." + aExtension + "), found " + named + " among "
+                    + aCandidates);
+        }
+        return named.get(0);
+    }
 }

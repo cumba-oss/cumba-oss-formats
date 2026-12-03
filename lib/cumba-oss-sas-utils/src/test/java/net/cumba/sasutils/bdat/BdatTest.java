@@ -208,10 +208,15 @@ class BdatTest extends TestUtils
     }
 
 
-    public File findFile(String prefix)
+    /**
+     * The one {@code .sas7bdat} fixture named {@code <name>_<columns>x<rows>.sas7bdat} (or
+     * {@code <name>.sas7bdat}). Never the first of a prefix match: {@link File#listFiles()} has no
+     * order, so {@code numeric3} picked {@code numeric3_deleted_8x37} on macOS and
+     * {@code numeric3_8x37} on Linux (v0.7.0 tag build, 2026-12-02); none or several fail.
+     */
+    public File findFile(String name)
     {
-        List<File> files = findFiles(prefix);
-        return files.get(0);
+        return exactFixture(findFiles(name), name, "sas7bdat");
     }
 
 

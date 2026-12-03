@@ -249,28 +249,13 @@ class XptTest extends TestUtils
     }
 
 
-    public File findFile(String prefix)
+    /**
+     * The one {@code .xpt} fixture named {@code <name>_<columns>x<rows>.xpt} (or
+     * {@code <name>.xpt}). Never the first of a prefix match: {@link File#listFiles()} has no
+     * order; none or several fail.
+     */
+    public File findFile(String name)
     {
-        if (folder.exists() && folder.listFiles() != null)
-        {
-            for (File file : folder.listFiles())
-            {
-                if (file.getName().startsWith(prefix))
-                {
-                    return file;
-                }
-            }
-        }
-        if (folder2.exists() && folder2.listFiles() != null)
-        {
-            for (File file : folder2.listFiles())
-            {
-                if (file.getName().startsWith(prefix))
-                {
-                    return file;
-                }
-            }
-        }
-        throw new IllegalArgumentException("File with prefix: " + prefix + " not found");
+        return exactFixture(findFiles(name), name, "xpt");
     }
 }
